@@ -54,8 +54,8 @@ def save_json(name, data):
 
 LOCATIONS = load_json("locations")
 DEFAULT_MONSTERS = load_json("monsters") or {
-    "warrior": {"name": "Древний воин", "img": "ancient_warrior.png", "hp": 20, "dmg": [2,4], "gold": 2, "silver": 10, "rubin": 0, "location": "promysel"},
-    "beast": {"name": "Дух зверя", "img": "spirit_wolf_left.png", "hp": 100, "dmg": [4,7], "gold": 5, "silver": 20, "rubin": 1, "location": "promysel"},
+  "warrior": {"name": "Древний воин", "img": "ancient_warrior.png", "hp": 20, "dmg": [3,4], "damage": 4, "armor": 0, "dodge": 0, "accuracy": 80, "stun": 0, "gold_min": 1, "gold_max": 2, "silver_min": 10, "silver_max": 18, "rubin_min": 0, "rubin_max": 0, "exp": 20, "gold": 2, "silver": 18, "rubin": 0, "location": "promysel"},
+  "beast": {"name": "Лук зверя", "img": "spirit_wolf_left.png", "hp": 100, "dmg": [4,7], "damage": 7, "armor": 0, "dodge": 5, "accuracy": 80, "stun": 0, "gold_min": 2, "gold_max": 5, "silver_min": 20, "silver_max": 80, "rubin_min": 0, "rubin_max": 1, "exp": 30, "gold": 5, "silver": 80, "rubin": 1, "location": "promysel"},
 }
 SHOP = load_json("shop") or {}
 
@@ -577,7 +577,7 @@ def fight(monster):
     session["enemy_dmg"] = cfg.get("dmg", [2,4]); session["enemy_img"] = cfg.get("img", "ancient_warrior.png")
     session["my_hp"] = h; session["hit_count"] = 0; session["rewarded"] = False
     session["super_used"] = 0; session["super_hits"] = 0; session["shield_active"] = False
-    session["reward_g"] = cfg.get("gold", 2); session["reward_s"] = cfg.get("silver", 10); session["reward_r"] = cfg.get("rubin", 0)
+    session["reward_g"] = random.randint(int(cfg.get("gold_min", 1)), int(cfg.get("gold_max", cfg.get("gold", 2)))); session["reward_s"] = random.randint(int(cfg.get("silver_min", 10)), int(cfg.get("silver_max", cfg.get("silver", 10)))); session["reward_r"] = random.randint(int(cfg.get("rubin_min", 0)), int(cfg.get("rubin_max", cfg.get("rubin", 0))))
     session.modified = True
     return redirect("/fight_battle")
 
@@ -1112,6 +1112,28 @@ def quests():
     if "uid" not in session: return redirect("/")
     return render_page('<div class="wrap" style="padding:15px"><h2 style="text-align:center">📜 Задания</h2><div style="background:#fdf6c8;border:2px solid #8a6a3d;border-radius:10px;padding:14px;margin:10px 0">⚔️ Победи 3 монстра - Награда: 10🪙</div><div style="background:#fdf6c8;border:2px solid #8a6a3d;border-radius:10px;padding:14px;margin:10px 0">🏆 Дойди до 5 уровня - Награда: 5💎</div><a href="/game" class="btn-orange">← На главную</a></div>', True)
 
+import random, json, datetime
+
+@app.route("/admin/search_player")
+def admin_search_player():
+    if not is_admin(): return {"results": []}
+    q = request.args.get("q","").strip().lower()
+    if len(q) < 2: return {"results": []}
+    conn=get_db(); cur=conn.cursor()
+    try:
+        if DATABASE_URL:
+            cur.execute("SELECT id, login, name, level FROM players WHERE LOWER(login) LIKE %s OR LOWER(name) LIKE %s LIMIT 10", (f"%{q}%", f"%{q}%"))
+        else:
+            cur.execute("SELECT id, login, name, level FROM players WHERE LOWER(login) LIKE ? OR LOWER(name) LIKE ? LIMIT 10", (f"%{q}%", f"%{q}%"))
+        rows = cur.fetchall()
+    except: rows = []
+    cur.close(); conn.close()
+    out=[]
+    for r in rows:
+        d = dict(r) if isinstance(r, dict) else {"id":r[0],"login":r[1],"name":r[2],"level":r[3]}
+        out.append({"id":d["id"],"login":d["login"],"name":d["name"],"level":d.get("level",1)})
+    return {"results": out}
+
 @app.route("/admin", methods=["GET","POST"])
 def admin():
     if "uid" not in session: return redirect("/")
@@ -1144,8 +1166,55 @@ def admin():
                         if new_exp > XP_TABLE[MAX_LVL]: new_exp = XP_TABLE[MAX_LVL]
                     if DATABASE_URL: cur.execute("UPDATE players SET gold=gold+%s, silver=silver+%s, rubin=rubin+%s, exp=%s, level=%s WHERE id=%s",(add_gold,add_silver,add_rubin,new_exp,new_lvl,tid))
                     else: cur.execute("UPDATE players SET gold=gold+?, silver=silver+?, rubin=rubin+?, exp=?, level=? WHERE id=?",(add_gold,add_silver,add_rubin,new_exp,new_lvl,tid))
-                    conn.commit(); msg = f"✅ Выдано {target_login}: +{add_gold}🪙 +{add_silver}⚪ +{add_rubin}💎 +{add_exp} XP | Уровень теперь: {new_lvl} (было {cur_lvl})"
+                    conn.commit(); msg = f"✅ Выдано {target_login}: +{add_gold}🪙 +{add_silver}⚪ +{add_rubin}💎 +{add_exp} XP | Уровень: {new_lvl}"
                 else: msg = "❌ Игрок не найден"
+
+            elif action == "give_premium":
+                target_login = request.form.get("target_login","").strip()
+                days = int(request.form.get("premium_days") or 0)
+                conn2=get_db(); cur2=conn2.cursor()
+                try:
+                    if DATABASE_URL: cur2.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS premium_until TIMESTAMP")
+                    else:
+                        try: cur2.execute("ALTER TABLE players ADD COLUMN premium_until TEXT")
+                        except: pass
+                    conn2.commit()
+                except: pass
+                cur2.close(); conn2.close()
+                until = (datetime.datetime.now() + datetime.timedelta(days=days)).isoformat() if days>0 else None
+                if DATABASE_URL: cur.execute("UPDATE players SET premium_until=%s WHERE login=%s",(until, target_login))
+                else: cur.execute("UPDATE players SET premium_until=? WHERE login=?",(until, target_login))
+                conn.commit(); msg = f"✅ Премиум {target_login} на {days} дн."
+
+            elif action == "give_stats":
+                target_login = request.form.get("target_login","").strip()
+                conn2=get_db(); cur2=conn2.cursor()
+                try:
+                    if DATABASE_URL: cur2.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS bonus_stats TEXT DEFAULT '{}'")
+                    else:
+                        try: cur2.execute("ALTER TABLE players ADD COLUMN bonus_stats TEXT DEFAULT '{}'")
+                        except: pass
+                    conn2.commit()
+                except: pass
+                cur2.close(); conn2.close()
+                def _i(n):
+                    try: return int(request.form.get(n) or 0)
+                    except: return 0
+                add = {"damage":_i("add_damage"),"armor":_i("add_armor"),"dodge":_i("add_dodge"),"hp":_i("add_hp"),"accuracy":_i("add_accuracy"),"stun":_i("add_stun")}
+                if DATABASE_URL: cur.execute("SELECT bonus_stats FROM players WHERE login=%s",(target_login,))
+                else: cur.execute("SELECT bonus_stats FROM players WHERE login=?",(target_login,))
+                row = cur.fetchone()
+                cur_bonus = {}
+                if row:
+                    try:
+                        v = row["bonus_stats"] if isinstance(row,dict) else row[0]
+                        cur_bonus = json.loads(v or "{}")
+                    except: cur_bonus = {}
+                for k,v in add.items(): cur_bonus[k] = int(cur_bonus.get(k,0)) + v
+                if DATABASE_URL: cur.execute("UPDATE players SET bonus_stats=%s WHERE login=%s",(json.dumps(cur_bonus), target_login))
+                else: cur.execute("UPDATE players SET bonus_stats=? WHERE login=?",(json.dumps(cur_bonus), target_login))
+                conn.commit(); msg = f"✅ Статы выданы {target_login}: {add}"
+
             elif action == "edit_player":
                 pid = int(request.form.get("pid")); lvl = int(request.form.get("level") or 1)
                 if lvl > MAX_LVL: lvl = MAX_LVL
@@ -1156,15 +1225,47 @@ def admin():
                 if DATABASE_URL: cur.execute("UPDATE players SET level=%s, exp=%s, gold=%s, silver=%s, rubin=%s, hp=%s, wins=%s WHERE id=%s",(lvl,exp,gold,silver,rubin,hp,wins,pid))
                 else: cur.execute("UPDATE players SET level=?, exp=?, gold=?, silver=?, rubin=?, hp=?, wins=? WHERE id=?",(lvl,exp,gold,silver,rubin,hp,wins,pid))
                 conn.commit(); msg = "✅ Игрок обновлён!"
+
             elif action == "edit_monster":
                 key = request.form.get("mkey"); monsters = get_monsters()
                 if key in monsters:
-                    m = monsters[key]; m["hp"] = int(request.form.get("m_hp") or m["hp"]); m["gold"] = int(request.form.get("m_gold") or 0); m["silver"] = int(request.form.get("m_silver") or 0); m["rubin"] = int(request.form.get("m_rubin") or 0); m["dmg"] = [int(request.form.get("m_dmg_min") or 2), int(request.form.get("m_dmg_max") or 4)]
+                    m = monsters[key]
+                    def _mi(n, default):
+                        try: return int(request.form.get(n) or default)
+                        except: return default
+                    m["hp"] = _mi("m_hp", m.get("hp",50))
+                    m["dmg"] = [_mi("m_dmg_min",2), _mi("m_dmg_max",4)]
+                    m["damage"] = _mi("m_damage", m["dmg"][1])
+                    m["armor"] = _mi("m_armor", m.get("armor",0))
+                    m["dodge"] = _mi("m_dodge", m.get("dodge",0))
+                    m["accuracy"] = _mi("m_accuracy", m.get("accuracy",80))
+                    m["stun"] = _mi("m_stun", m.get("stun",0))
+                    m["gold_min"] = _mi("m_gold_min", m.get("gold_min",0))
+                    m["gold_max"] = _mi("m_gold_max", m.get("gold_max", m.get("gold",0)))
+                    m["silver_min"] = _mi("m_silver_min", m.get("silver_min",20))
+                    m["silver_max"] = _mi("m_silver_max", m.get("silver_max",80))
+                    m["rubin_min"] = _mi("m_rubin_min", m.get("rubin_min",0))
+                    m["rubin_max"] = _mi("m_rubin_max", m.get("rubin_max", m.get("rubin",0)))
+                    m["exp"] = _mi("m_exp", m.get("exp",20))
+                    m["gold"] = m["gold_max"]; m["silver"] = m["silver_max"]; m["rubin"] = m["rubin_max"]
                     save_monster(key, m); msg = f"✅ Монстр {m['name']} обновлён!"
+
             elif action == "add_monster":
                 key = request.form.get("m_key","").strip().lower().replace(" ","_"); monsters = get_monsters()
                 if key and key not in monsters:
-                    new_m = {"name": request.form.get("m_name","Новый монстр"), "img": request.form.get("m_img","ancient_warrior.png"), "hp": int(request.form.get("m_hp") or 50), "dmg": [int(request.form.get("m_dmg_min") or 2), int(request.form.get("m_dmg_max") or 5)], "gold": int(request.form.get("m_gold") or 2), "silver": int(request.form.get("m_silver") or 10), "rubin": int(request.form.get("m_rubin") or 0), "location": request.form.get("m_location","promysel")}
+                    def _mi2(n, d):
+                        try: return int(request.form.get(n) or d)
+                        except: return d
+                    new_m = {"name": request.form.get("m_name","Новый монстр"), "img": request.form.get("m_img","ancient_warrior.png"),
+                    "hp": _mi2("m_hp",50), "dmg": [_mi2("m_dmg_min",2), _mi2("m_dmg_max",5)],
+                    "damage": _mi2("m_damage",5), "armor": _mi2("m_armor",0), "dodge": _mi2("m_dodge",0),
+                    "accuracy": _mi2("m_accuracy",80), "stun": _mi2("m_stun",0),
+                    "gold_min": _mi2("m_gold_min",0), "gold_max": _mi2("m_gold_max",2),
+                    "silver_min": _mi2("m_silver_min",20), "silver_max": _mi2("m_silver_max",80),
+                    "rubin_min": _mi2("m_rubin_min",0), "rubin_max": _mi2("m_rubin_max",0),
+                    "exp": _mi2("m_exp",20),
+                    "gold": _mi2("m_gold_max",2), "silver": _mi2("m_silver_max",80), "rubin": _mi2("m_rubin_max",0),
+                    "location": request.form.get("m_location","promysel")}
                     save_monster(key, new_m); msg = f"✅ Монстр {new_m['name']} добавлен"
                 else: msg = "❌ Такой ключ уже есть или пустой"
             elif action == "delete_monster":
@@ -1186,7 +1287,7 @@ def admin():
     monsters_html = ""
     for key,m in monsters.items():
         loc_sel = "".join([f'<option value="{k}" {"selected" if m.get("location","promysel")==k else ""}>{v["name"]}</option>' for k,v in LOCATIONS.items()])
-        monsters_html += f'''<form method="post" style="background:#fff3cd;border:2px solid #c9a45c;border-radius:10px;padding:12px;margin:10px 0"><b>👹 {m["name"]} ({key}) — 📍 {LOCATIONS.get(m.get("location","promysel"),dict()).get("name","?")}</b><br><input type="hidden" name="action" value="edit_monster"><input type="hidden" name="mkey" value="{key}">HP монстра: <input name="m_hp" type="number" value="{m["hp"]}">Награда Золото 🪙: <input name="m_gold" type="number" value="{m["gold"]}">Награда Серебро ⚪: <input name="m_silver" type="number" value="{m["silver"]}">Награда Рубины 💎: <input name="m_rubin" type="number" value="{m["rubin"]}">Урон мин: <input name="m_dmg_min" type="number" value="{m["dmg"][0]}">Урон макс: <input name="m_dmg_max" type="number" value="{m["dmg"][1]}"><button class="btn-orange" style="margin:5px auto">💾 Сохранить монстра</button></form>
+        monsters_html += f'''<form method="post" style="background:#fff3cd;border:2px solid #c9a45c;border-radius:10px;padding:12px;margin:10px 0"><b>👹 {m["name"]} ({key}) — 📍 {LOCATIONS.get(m.get("location","promysel"),dict()).get("name","?")}</b><br><input type="hidden" name="action" value="edit_monster"><input type="hidden" name="mkey" value="{key}">HP: <input name="m_hp" type="number" value="{m.get("hp",50)}">Урон: <input name="m_damage" type="number" value="{m.get("damage",5)}">Броня: <input name="m_armor" type="number" value="{m.get("armor",0)}">Уворот: <input name="m_dodge" type="number" value="{m.get("dodge",0)}">Точность: <input name="m_accuracy" type="number" value="{m.get("accuracy",80)}">Оглушение: <input name="m_stun" type="number" value="{m.get("stun",0)}"><br>Урон мин: <input name="m_dmg_min" type="number" value="{m["dmg"][0]}">Урон макс: <input name="m_dmg_max" type="number" value="{m["dmg"][1]}"><br><b>💰 НАГРАДЫ (мин - макс):</b><br>Золото 🪙: <input name="m_gold_min" type="number" value="{m.get("gold_min",0)}"> - <input name="m_gold_max" type="number" value="{m.get("gold_max", m.get("gold",0))}"><br>Серебро ⚪: <input name="m_silver_min" type="number" value="{m.get("silver_min",20)}"> - <input name="m_silver_max" type="number" value="{m.get("silver_max",80)}"><br>Рубины 💎: <input name="m_rubin_min" type="number" value="{m.get("rubin_min",0)}"> - <input name="m_rubin_max" type="number" value="{m.get("rubin_max",0)}"><br>Опыт ⭐ (фикс): <input name="m_exp" type="number" value="{m.get("exp",20)}"><button class="btn-orange" style="margin:5px auto">💾 Сохранить монстра</button></form>
         <form method="post" style="background:#e8f5ff;border:2px solid #4a7ba6;border-radius:10px;padding:10px;margin:-5px 0 10px"><input type="hidden" name="action" value="move_monster"><input type="hidden" name="mkey" value="{key}">Переместить в: <select name="new_location">{loc_sel}</select><button class="btn-orange" style="margin:5px auto">📍 Переместить</button></form>
         <form method="post" onsubmit="return confirm('Удалить монстра?')" style="margin:-5px 0 10px"><input type="hidden" name="action" value="delete_monster"><input type="hidden" name="mkey" value="{key}"><button style="width:100%;padding:8px;background:#c92a2a;color:#fff;border:0;border-radius:8px;font-weight:bold">🗑️ Удалить монстра</button></form>'''
     html = f'''
@@ -1196,19 +1297,52 @@ def admin():
       <a href="/admin/items" style="display:block;background:#111;color:#ffd700;text-align:center;padding:14px;text-decoration:none;font-weight:900;border-radius:10px;border:2px solid #ffd700;margin-bottom:12px">🛒 АДМИН: ВЕЩИ / ВЫДАЧА →</a>
       <h3>🎁 Быстрая выдача + УРОВНИ</h3>
       <form method="post" style="background:#e8ffd6;border:2px solid green;border-radius:10px;padding:12px">
-        <input type="hidden" name="action" value="give">Логин игрока: <input name="target_login" placeholder="например: warrior123" required>
+        <input type="hidden" name="action" value="give">
+        <div style="position:relative">
+          <input id="search_nick" name="target_login" placeholder="Напиши ник..." required autocomplete="off" style="width:100%">
+          <div id="search_results" style="position:absolute;top:100%;left:0;right:0;background:#fff;border:2px solid #8a6a3d;border-radius:8px;z-index:99;display:none"></div>
+        </div>
         + Золото 🪙: <input name="add_gold" type="number" value="0">+ Серебро ⚪: <input name="add_silver" type="number" value="0">+ Рубины 💎: <input name="add_rubin" type="number" value="0">+ Опыт XP: <input name="add_exp" type="number" value="0">
         <div style="background:#fff3cd;border:2px solid #c9a45c;border-radius:8px;padding:10px;margin:8px 0"><b>⭐ ВЫДАЧА УРОВНЕЙ:</b><br>+ Добавить уровней: <input name="add_level" type="number" value="0" placeholder="например: +3">Поставить точный уровень (1-21): <input name="set_level" type="number" value="0" min="0" max="21" placeholder="0 = не менять"></div>
         <button class="btn-orange">🎁 ВЫДАТЬ</button>
       </form>
+      <h3>👑 Выдать премиум</h3>
+      <form method="post" style="background:#fff3cd;border:2px solid gold;border-radius:10px;padding:12px">
+        <input type="hidden" name="action" value="give_premium">
+        Логин: <input name="target_login" placeholder="ник" required>
+        Дней премиума: <input name="premium_days" type="number" value="30">
+        <button class="btn-orange">👑 ВЫДАТЬ ПРЕМИУМ</button>
+      </form>
+      <h3>⚔️ Выдать статы напрямую</h3>
+      <form method="post" style="background:#e8ffd6;border:2px solid green;border-radius:10px;padding:12px">
+        <input type="hidden" name="action" value="give_stats">
+        Логин: <input name="target_login" placeholder="ник" required>
+        Урон: <input name="add_damage" type="number" value="0"> Броня: <input name="add_armor" type="number" value="0"> Уворот: <input name="add_dodge" type="number" value="0"> HP: <input name="add_hp" type="number" value="0"> Точность: <input name="add_accuracy" type="number" value="0"> Оглушение: <input name="add_stun" type="number" value="0">
+        <button class="btn-orange">⚔️ ВЫДАТЬ СТАТЫ</button>
+      </form>
       <h3>👹 Добавить монстра в локацию</h3>
       <form method="post" style="background:#fff3cd;border:2px solid #c9a45c;border-radius:10px;padding:12px">
-        <input type="hidden" name="action" value="add_monster">Ключ (англ, без пробелов): <input name="m_key" placeholder="naprimer: volk" required>Имя: <input name="m_name" placeholder="Волк" required>Картинка: <input name="m_img" value="ancient_warrior.png">HP: <input name="m_hp" type="number" value="50">Урон мин: <input name="m_dmg_min" type="number" value="2">Урон макс: <input name="m_dmg_max" type="number" value="5">Золото: <input name="m_gold" type="number" value="2">Серебро: <input name="m_silver" type="number" value="10">Рубины: <input name="m_rubin" type="number" value="0">Локация: <select name="m_location">{loc_options}</select><button class="btn-orange">➕ СОЗДАТЬ МОНСТРА</button>
+        <input type="hidden" name="action" value="add_monster">Ключ (англ, без пробелов): <input name="m_key" placeholder="naprimer: volk" required>Имя: <input name="m_name" placeholder="Волк" required>Картинка: <input name="m_img" value="ancient_warrior.png">HP: <input name="m_hp" type="number" value="50">Урон мин: <input name="m_dmg_min" type="number" value="2">Урон макс: <input name="m_dmg_max" type="number" value="5">Урон: <input name="m_damage" type="number" value="5">Броня: <input name="m_armor" type="number" value="0">Уворот: <input name="m_dodge" type="number" value="0">Точность: <input name="m_accuracy" type="number" value="80">Оглушение: <input name="m_stun" type="number" value="0"><br><b>💰 Награды:</b><br>Золото мин: <input name="m_gold_min" type="number" value="0"> макс: <input name="m_gold_max" type="number" value="2"><br>Серебро мин: <input name="m_silver_min" type="number" value="20"> макс: <input name="m_silver_max" type="number" value="80"><br>Рубины мин: <input name="m_rubin_min" type="number" value="0"> макс: <input name="m_rubin_max" type="number" value="0"><br>Опыт ⭐ (фикс): <input name="m_exp" type="number" value="20"><br>Локация: <select name="m_location">{loc_options}</select><button class="btn-orange">➕ СОЗДАТЬ МОНСТРА</button>
       </form>
       <h3>👹 Монстры по локациям</h3>{monsters_html}
       <h3>👥 Все игроки</h3>{players_html}
       <a href="/game" class="btn-orange">← На главную</a>
-    </div>'''
+    </div>
+    <script>
+    let inp=document.getElementById('search_nick');
+    let box=document.getElementById('search_results');
+    if(inp){{ inp.addEventListener('input', async ()=>{{
+      let q=inp.value.trim();
+      if(q.length<2){{box.style.display='none';return;}}
+      let r=await fetch('/admin/search_player?q='+encodeURIComponent(q));
+      let j=await r.json();
+      if(!j.results.length){{box.style.display='none';return;}}
+      box.innerHTML=j.results.map(p=>`<div onclick="pickPlayer('${{p.login}}')" style="padding:8px;cursor:pointer;border-bottom:1px solid #eee">👤 ${{p.name}} (@${{p.login}}) - ${{p.level}} ур.</div>`).join('');
+      box.style.display='block';
+    }});}}
+    function pickPlayer(login){{inp.value=login;box.style.display='none';}}
+    document.addEventListener('click',e=>{{if(!e.target.closest('#search_nick')) box.style.display='none';}});
+    </script>'''
     return render_page(html, False)
 
 import random

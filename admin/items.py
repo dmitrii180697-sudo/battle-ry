@@ -53,6 +53,20 @@ def _get_player_by_login(login):
     if not row: return None
     return dict(row) if isinstance(row, dict) else dict(row)
 
+def _get_all_logins():
+    try:
+        conn, is_pg = _get_db(); cur = conn.cursor()
+        cur.execute("SELECT login FROM players ORDER BY login")
+        rows = cur.fetchall(); cur.close(); conn.close()
+        logins = []
+        for r in rows:
+            l = r["login"] if isinstance(r, dict) else r[0]
+            if l and l != "admin":
+                logins.append(l)
+        return logins
+    except:
+        return []
+
 # Категории -> слот в снаряжении
 CATS = {
     "weapon": "⚔️ Оружие",
@@ -135,6 +149,10 @@ def admin_items():
                 msg = f"🗑️ Удалено {item_id}"
         shop = _load_json("shop")
 
+    # --- СПИСОК ВСЕХ ИГРОКОВ ДЛЯ ПОИСКА ---
+    all_logins = _get_all_logins()
+    players_options = "".join([f'<option value="{l}"></option>' for l in all_logins])
+
     items_html = ""
     for cat, lst in shop.items():
         cat_name = CATS.get(cat, cat)
@@ -147,7 +165,7 @@ def admin_items():
               <div style="flex:1;text-align:left"><b>{it.get('name')}</b><br><small>ID: {it.get('id')} | {stats}<br>{it.get('gold',0)}🪙 {it.get('silver',0)}⚪ {it.get('rubin',0)}💎 | Ур.{it.get('level',1)}</small></div>
               <form method="post"><input type="hidden" name="action" value="delete"><input type="hidden" name="cat" value="{cat}"><input type="hidden" name="item_id" value="{it.get('id')}"><button style="background:#c92a2a;color:#fff;border:0;padding:6px 10px;border-radius:6px">🗑️</button></form>
             </div>
-            <form method="post" style="background:#e8ffd6;border:2px solid green;border-radius:10px;padding:8px;margin:-2px 0 8px;display:flex;gap:6px"><input type="hidden" name="action" value="give"><input type="hidden" name="cat" value="{cat}"><input type="hidden" name="item_id" value="{it.get('id')}"><input name="target_login" placeholder="Логин игрока" required style="flex:1"><button style="background:green;color:#fff;border:0;padding:8px 12px;border-radius:6px;font-weight:bold">🎁 ВЫДАТЬ</button></form>
+            <form method="post" style="background:#e8ffd6;border:2px solid green;border-radius:10px;padding:8px;margin:-2px 0 8px;display:flex;gap:6px"><input type="hidden" name="action" value="give"><input type="hidden" name="cat" value="{cat}"><input type="hidden" name="item_id" value="{it.get('id')}"><input name="target_login" list="players_list" placeholder="🔍 Логин игрока" autocomplete="off" required style="flex:1"><datalist id="players_list">{players_options}</datalist><button style="background:green;color:#fff;border:0;padding:8px 12px;border-radius:6px;font-weight:bold">🎁 ВЫДАТЬ</button></form>
             """
     # опции категорий для формы
     cat_options = "".join([f'<option value="{k}">{v}</option>' for k, v in CATS.items()])

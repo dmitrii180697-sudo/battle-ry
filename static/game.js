@@ -41,7 +41,7 @@ function updateTimerUI(){
   let txt = document.getElementById('turnText');
   let big = document.getElementById('battle-timer');
   if(bar) bar.style.width = Math.max(0, timeLeft*5) + '%';
-  if(bar) bar.style.background = timeLeft <= 5 ? '#ff4444' : '#ffcc00';
+  if(bar) bar.style.background = timeLeft <= 5 ? '#5e2f2f' : '#ffcc00';
   // В рейде текст таймера показывает чей ход
   if(raid.enabled && !raid.myTurn){
     if(txt) txt.innerText = 'Ход: ' + (raid.currentName || 'другой игрок') + ' — жди...';
