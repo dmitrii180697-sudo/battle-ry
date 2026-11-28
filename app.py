@@ -665,7 +665,18 @@ def fight_battle():
                 add_win(uid)
             else:
                 add_loss(uid)
-    return jsonify("enemy_hp": cur_en, "enemy_max": int(f.get("enemy_max",20)), "my_hp": cur_my, "my_max": my_max_hp, "dmg": last_dmg if 'last_dmg' in locals() else 0, "finished": finished, "is_win": won if finished else False, "reward_g": int(cfg.get("gold", 0)) if finished and won else 0, "reward_s": int(cfg.get("silver", 0)) if finished and won else 0, "reward_r": int(cfg.get("rubin", 0)) if finished and won else 0)
+        return jsonify({
+        "enemy_hp": cur_en,
+        "enemy_max": int(f.get("enemy_max", 20)),
+        "my_hp": cur_my,
+        "my_max": my_max_hp,
+        "dmg": last_dmg if 'last_dmg' in locals() else 0,
+        "finished": finished,
+        "is_win": won if finished else False,
+        "reward_g": int(cfg.get("gold", 0)) if finished and won else 0,
+        "reward_s": int(cfg.get("silver", 0)) if finished and won else 0,
+        "reward_r": int(cfg.get("rubin", 0)) if finished and won else 0
+    })
     my_hp_now = int(f.get("my_hp", 20))
     en_hp_now = int(f.get("enemy_hp", 20))
     en_max = int(f.get("enemy_max", 20) or 20)
