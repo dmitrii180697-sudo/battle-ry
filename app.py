@@ -1250,10 +1250,33 @@ def battle_page():
 @app.route("/api/battle_hit", methods=["POST"])
 def battle_hit():
     d = request.get_json() or {}
-    attacker = {"Toch": 15, "Block": 10, "Uron": 20, "Bron": 5, "Glush": 8, "Uvorot": 12, "_seq": d.get("seq", [])}
+
+    # Берем игрока из сессии
+    try:
+        p = get_player(session["uid"])
+    except Exception:
+        p = {}
+
+    # Статы одетых вещей - damage от оружия тут!
+    try:
+        st = total_stats(p)
+    except Exception:
+        st = {}
+
+    attacker = {
+        "Toch": 10 + int(st.get("accuracy", 0)),
+        "Block": 5 + int(st.get("block", 0)),
+        "Uron": 10 + int(st.get("damage", 0)),  # 10 база + damage меча
+        "Bron": int(st.get("armor", 0)),
+        "Glush": 5 + int(st.get("stun", 0)),
+        "Uvorot": 10 + int(st.get("dodge", 0)),
+        "_seq": d.get("seq", [])
+    }
     defender = {"Toch": 12, "Block": 8, "Uron": 18, "Bron": 4, "Glush": 5, "Uvorot": 10}
     res = calc_battle_turn(attacker, defender, int(d.get("zone", 1)))
     res["seq"] = attacker["_seq"]
+    res["uron"] = attacker["Uron"]
+    res["eq_damage"] = int(st.get("damage", 0))
     return jsonify(res)
 
 if __name__ == "__main__":
