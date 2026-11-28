@@ -10,6 +10,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
 XP_TABLE = [0,0,100,300,700,1400,2600,4600,7900,13300,22100,36400,59600,97200,158100,256700,416300,674600,1092600,1769000,2863500,4634500]
+BASE_CSS = "<style>body{margin:0;background:#0f2118;font-family:Arial}.wrap{max-width:480px;margin:0 auto;min-height:100dvh;background:#12261a;padding-bottom:90px}</style>"
 MAX_LVL = 21
 ADMIN_LOGIN = "admin"
 
