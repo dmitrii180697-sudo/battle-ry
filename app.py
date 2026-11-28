@@ -594,48 +594,43 @@ def fight_battle():
     if int(f.get("my_hp", 1)) <= 0:
         add_loss(uid); session.pop("enemy_hp", None); return redirect("/game")
     f["last_seen"] = int(time.time()); save_fight_db(uid, f)
-    session["enemy_hp"] = int(f["enemy_hp"]); session["my_hp"] = int(f["my_hp"]); session["hit_count"] = int(f.get("hit_count",0))
-    session["super_used"] = int(f.get("super_used",0)); session["super_hits"] = int(f.get("super_hits",0)); session["shield_active"] = bool(f.get("shield_active"))
-    session["reward_g"] = int(f.get("reward_g",0)); session["reward_s"] = int(f.get("reward_s",0)); session["reward_r"] = int(f.get("reward_r",0))
-    session["enemy_type"] = f.get("enemy_name"); session["enemy_img"] = f.get("enemy_img"); session["enemy_max"] = int(f.get("enemy_max",20))
     p = get_player(uid); lvl, my_max_hp, rubin, gold, silver = vals(p)
+
     if request.method == "POST":
         data = request.get_json(silent=True) or {}
         m = data.get("m") or request.form.get("m", "hit")
         if m == "run":
-            return jsonify({"status": "blocked", "msg": "⛔ Из боя нельзя выйти! Бейся до конца!", "enemy_hp": int(f["enemy_hp"]), "my_hp": int(f["my_hp"]), "finished": False})
-        cur_my = int(f["my_hp"]); cur_en = int(f["enemy_hp"]); hit_cnt = int(f.get("hit_count",0))
-        super_used = int(f.get("super_used",0)); super_hits = int(f.get("super_hits",0))
-                # ===== MOBITVA STATS v1 =====
-        # Игрок: Toch / Block / Uron / Bron / Glush / Uvorot
-        p_toch = 10 + lvl * 2
-        p_block = 8 + lvl
-        p_uron = 5 + lvl * 2
-        p_bron = 2 + lvl
-        p_glush = 5
-        p_uvorot = 8 + lvl
-        # Враг: считаем из его урона и HP
-        e_toch = 10
-        e_block = 8
+            return jsonify({"status": "blocked", "msg": "⛔ Из боя нельзя выйти!", "enemy_hp": int(f["enemy_hp"]), "my_hp": int(f["my_hp"]), "finished": False})
+        cur_my = int(f["my_hp"]); cur_en = int(f["enemy_hp"])
+        hit_cnt = int(f.get("hit_count",0)); super_used = int(f.get("super_used",0)); super_hits = int(f.get("super_hits",0))
+
+        # ===== MOBITVA + ЭКИПИРОВКА - правильные ключи =====
+        st = total_stats(p)  # damage, armor, accuracy, dodge, block, stun, hp
+        p_toch = lvl + int(st.get("accuracy", 0)) + 10
+        p_block = lvl + int(st.get("block", 0))
+        p_uron = lvl + int(st.get("damage", 0))  # меч на 40 -> 40 + lvl
+        p_bron = lvl + int(st.get("armor", 0))
+        p_glush = int(st.get("stun", 0)) + 5
+        p_uvorot = lvl + int(st.get("dodge", 0))
+        e_toch = 10; e_block = 8
         e_uron = (int(f.get("enemy_dmg_min",2)) + int(f.get("enemy_dmg_max",4))) // 2
-        e_bron = 2
-        e_glush = 5
-        e_uvorot = 8
+        e_bron = 2; e_glush = 5; e_uvorot = 8
         missed = False; blocked = False; is_crit = False; stunned = False
         dmg = 0; edmg = 0
+
         def enemy_hit():
             nonlocal cur_my
             if f.get("shield_active"):
                 f["shield_active"] = False; return 0
             hit_ch = max(10, min(95, 75 + (e_toch - p_uvorot) * 2))
-            if random.randint(1, 100) > hit_ch:
-                return 0
+            if random.randint(1, 100) > hit_ch: return 0
             if random.randint(1, 100) <= p_block:
                 d = max(1, int((e_uron - p_bron) * 0.5))
             else:
                 d = max(1, e_uron - p_bron)
             d = int(d * random.uniform(0.85, 1.15))
             cur_my = max(0, cur_my - d); return d
+
         if m == "shield" and cur_my > 0 and cur_en > 0:
             f["shield_active"] = True; edmg = enemy_hit()
         elif m == "enemy_turn" and cur_my > 0 and cur_en > 0:
@@ -654,36 +649,28 @@ def fight_battle():
                 else:
                     dmg = max(1, p_uron - e_bron)
                 dmg = int(dmg * random.uniform(0.85, 1.15))
-                if random.randint(1, 100) <= p_glush:
-                    stunned = True
-            if dmg > 0:
-                cur_en = max(0, cur_en - dmg)
+                if random.randint(1, 100) <= p_glush: stunned = True
+            if dmg > 0: cur_en = max(0, cur_en - dmg)
             hit_cnt += 1; super_hits += 1; edmg = 0
         elif m == "super" and cur_my > 0 and cur_en > 0 and super_used < 4 and super_hits >= 5:
             dmg = max(1, (p_uron - e_bron) * 2)
-            dmg = int(dmg * random.uniform(0.9, 1.2))
-            is_crit = True
+            dmg = int(dmg * random.uniform(0.9, 1.2)); is_crit = True
             cur_en = max(0, cur_en - dmg); super_used += 1; super_hits = 0; edmg = 0
+
         f["enemy_hp"] = cur_en; f["my_hp"] = cur_my; f["hit_count"] = hit_cnt
         f["super_used"] = super_used; f["super_hits"] = super_hits; f["last_seen"] = int(time.time())
         save_fight_db(uid, f)
-        session["enemy_hp"] = cur_en; session["my_hp"] = cur_my; session["hit_count"] = hit_cnt
-        session["super_used"] = super_used; session["super_hits"] = super_hits; session.modified = True
-        need_for_next = 0 if super_used >= 4 else (5 - super_hits)
-        finished = False; is_win = False
-        if cur_en <= 0:
-            session["reward_g"] = int(f.get("reward_g",0)); session["reward_s"] = int(f.get("reward_s",0)); session["reward_r"] = int(f.get("reward_r",0))
-            add_win(uid); session["rewarded"] = True; finished = True; is_win = True
-        elif cur_my <= 0:
-            add_loss(uid); session["rewarded"] = True; finished = True; is_win = False
-        return jsonify({"enemy_hp": cur_en, "enemy_max": int(f.get("enemy_max",20)), "my_hp": cur_my, "my_max": my_max_hp, "hit_cnt": hit_cnt, "last_dmg": dmg, "edmg": edmg, "finished": finished, "is_win": is_win, "reward_g": int(f.get("reward_g",0)), "reward_s": int(f.get("reward_s",0)), "reward_r": int(f.get("reward_r",0)), "super_used": super_used, "need_for_next": need_for_next, "missed": missed, "blocked": blocked, "stunned": stunned, "crit": is_crit})
-    cur_enemy_hp = int(f["enemy_hp"]); enemy_max_hp = int(f.get("enemy_max",20)); cur_my_hp = int(f["my_hp"]); hit_cnt = int(f.get("hit_count",0))
-    enemy_name = f.get("enemy_name", "Древний Воин"); enemy_img = f.get("enemy_img", "ancient_warrior.png")
-    super_used = int(f.get("super_used",0)); super_hits = int(f.get("super_hits",0))
-    need_for_next = 0 if super_used >= 4 else (5 - super_hits)
-    my_per = int(cur_my_hp * 100 / my_max_hp) if my_max_hp else 0; enemy_per = int(cur_enemy_hp * 100 / enemy_max_hp) if enemy_max_hp else 0
-    return render_template("battle.html", lvl=lvl, enemy_type=enemy_name, player_img="barbarian_game_size.png", enemy_img=enemy_img, my_hp=cur_my_hp, my_max_hp=my_max_hp, my_per=my_per, enemy_hp=cur_enemy_hp, enemy_max=enemy_max_hp, enemy_per=enemy_per, hit_cnt=hit_cnt, super_used=super_used, need_for_next=need_for_next)
+        finished = cur_en <= 0 or cur_my <= 0
+        won = cur_en <= 0 and cur_my > 0
+        if finished:
+            if won: add_win(uid)
+            else: add_loss(uid)
+        return jsonify({"enemy_hp": cur_en, "enemy_max": int(f.get("enemy_max",20)), "my_hp": cur_my, "my_max": my_max_hp, "dmg": dmg, "edmg": edmg, "hit_count": hit_cnt, "super_used": super_used, "super_hits": super_hits, "need_for_next": max(0, 5 - super_hits), "missed": missed, "blocked": blocked, "stunned": stunned, "crit": is_crit, "finished": finished, "won": won, "enemy_name": f.get("enemy_name"), "enemy_img": f.get("enemy_img"), "reward_g": int(f.get("reward_g",0)), "reward_s": int(f.get("reward_s",0)), "reward_r": int(f.get("reward_r",0))})
 
+    # GET - страница боя
+    return render_page(f'''<div class="wrap" style="padding:12px"><h2 style="text-align:center">⚔️ Бой: {f.get("enemy_name")}</h2><div style="text-align:center"><img src="/static/{f.get("enemy_img")}" style="width:140px;height:140px;object-fit:contain"></div><div style="background:#fdf6c8;border:2px solid #8a6a3d;border-radius:10px;padding:12px;margin:10px 0">👹 Враг HP: <b id="ehp">{f.get("enemy_hp")}</b> / {f.get("enemy_max")}<br>❤️ Ты HP: <b id="mhp">{f.get("my_hp")}</b><br><div id="log" style="margin-top:8px;min-height:40px"></div></div><button onclick="doHit('hit')" class="btn-orange">🗡️ Удар</button><button onclick="doHit('super')" class="btn-orange">💥 Супер (<span id="need">{max(0, 5 - int(f.get("super_hits",0)))}</span>)</button><button onclick="doHit('shield')" class="btn-orange">🛡️ Щит</button><script>async function doHit(m){{let r=await fetch("/fight_battle",{{method:"POST",headers:{{"Content-Type":"application/json"}},body:JSON.stringify({{m:m}})}});let d=await r.json();document.getElementById("ehp").innerText=d.enemy_hp;document.getElementById("mhp").innerText=d.my_hp;document.getElementById("need").innerText=d.need_for_next;let t="";if(d.missed)t="Промах! Уворот врага";else if(d.dmg)t="Ты ударил на "+d.dmg;if(d.blocked)t+=" (блок!)";if(d.crit)t+=" СУПЕР!";if(d.edmg)t+=" | Враг ударил на "+d.edmg;document.getElementById("log").innerText=t;if(d.finished){{alert(d.won?"🏆 Победа! +"+d.reward_g+"🪙":"💀 Поражение");location.href="/game";}}}} </script></div>''', False)
+
+        
 BAD_WORDS = ["бля", "хуй", "пизд", "сука", "ебан", "нахуй", "fuck", "shit"]
 CHAT_SPAM = {}
 def chat_check(uid, text):
