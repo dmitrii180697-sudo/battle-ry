@@ -29,6 +29,14 @@
   .scroll-slot{background:linear-gradient(#2b2a4a,#1a1a2b);border:1px solid #7a7ab8;border-radius:4px;height:36px;display:flex;align-items:center;justify-content:center;color:#b8b8ff;font-weight:bold;font-size:12px;cursor:pointer}
   .bar-label{font-size:11px;color:#ffb84d;text-align:left;margin:8px 0 0 2px;font-weight:bold}
   .bar-label.scroll{color:#b8b8ff}
+  .bar-label{font-size:11px;color:#ffb84d;text-align:left;margin:8px 0 0 2px;font-weight:bold}
+  .bar-label.scroll{color:#b8b8ff}
+
+  /* === 1. МОДАЛКИ - ВСТАВИТЬ СЮДА === */
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:10000;display:none;align-items:center;justify-content:center;padding:20px}
+  .modal-box{background:#FFFFCC;border:2px solid #000;border-radius:8px;padding:16px;width:100%;max-width:320px;text-align:center;color:#000;box-shadow:0 0 10px #000}
+  .modal-box button{background:#2e7d32;color:#fff;border:none;padding:10px 16px;border-radius:8px;font-weight:900;margin:6px 4px 0;cursor:pointer;min-width:100px}
+  .modal-box button.red{background:#c92a2a}
 </style>
 </head>
 <body>
@@ -76,7 +84,24 @@
  <div style="display:block;background:#c92a2a;color:#fff;text-align:center;padding:10px;margin-top:10px;font-weight:bold;border-radius:8px">⚔️ ИДЁТ БОЙ! Выйти нельзя, пока бой не закончится!</div>
 
 <div id="endOverlay" style="position:fixed;inset:0;background:rgba(0,0,0,0.88);display:none;align-items:center;justify-content:center;z-index:9999;padding:20px"><div style="background:linear-gradient(#3a2510,#1a0e0a);border:3px solid #ffcc00;border-radius:22px;padding:26px;width:100%;max-width:320px;text-align:center"><h2 id="endTitle" style="margin:0;color:gold;font-size:26px"></h2><div id="trophyBox" style="background:rgba(255,215,0,0.12);border:1.5px solid #c9a45c;border-radius:14px;padding:14px;margin:14px 0;font-size:16px;line-height:1.8;color:#ffe9a3"></div><a href="/promysel" style="display:block;background:linear-gradient(#ffcc00,#c9a45c);color:#000;padding:14px;border-radius:12px;font-weight:900;text-decoration:none">На промысел ➔</a></div></div>
+<!-- === 2. МОДАЛКИ - ВСТАВИТЬ СЮДА === -->
+<div id="modalPotion" class="modal"><div class="modal-box">
+  Подобные эффекты уже наложены!<br>Действовать будут только самые сильные эффекты!<br>Выпить зелье?
+  <br><button onclick="confirmPotion(true)">Да</button>
+  <button class="red" onclick="confirmPotion(false)">Нет</button>
+</div></div>
 
+<div id="modalGrab" class="modal"><div class="modal-box">
+  <div id="grabText">Тебя грабят! Отдать ресурсы?</div>
+  <div id="grabTimer" style="font-weight:900;margin:6px"></div>
+  <button onclick="answerGrab(true)">Принять</button>
+  <button class="red" onclick="answerGrab(false)">Отклонить</button>
+</div></div>
+
+<div id="modalInfo" class="modal"><div class="modal-box">
+  <div id="infoText"></div>
+  <br><button onclick="closeInfo()">Ок</button>
+</div></div>
 <script src="/static/game.js"></script>
 </body>
 <script>
@@ -124,6 +149,31 @@ async function pollRaid(){
     if(turnText) turnText.textContent = d.my_turn ? "Твой ход! Бей!" : "Ход: " + d.current_name;
   }catch(e){}
 }
+// ===== 3. МОДАЛКИ =====
+let pendingPotion = null;
+
+function showModal(id){ document.getElementById(id).style.display='flex'; }
+function hideModal(id){ document.getElementById(id).style.display='none'; }
+
+function confirmPotion(ok){
+  hideModal('modalPotion');
+  if(ok && pendingPotion!=null && window.usePotionReal) window.usePotionReal(pendingPotion);
+  pendingPotion = null;
+}
+function showGrab(text, seconds){
+  document.getElementById('grabText').textContent = text;
+  showModal('modalGrab');
+  let t = seconds||30;
+  let el = document.getElementById('grabTimer');
+  el.textContent = t + ' сек';
+  let timer = setInterval(()=>{ t--; el.textContent = t + ' сек'; if(t<=0){ clearInterval(timer); answerGrab(false); } },1000);
+}
+function answerGrab(accept){
+  hideModal('modalGrab');
+  fetch('/battle/grab_answer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accept:accept})});
+}
+function showInfo(text){ document.getElementById('infoText').textContent=text; showModal('modalInfo'); }
+function closeInfo(){ hideModal('modalInfo'); }
 setInterval(pollRaid, 2000);
 pollRaid();
 </script>
