@@ -1208,9 +1208,7 @@ def admin():
     </div>'''
     return render_page(html, False)
 
-if __name__ == "__main__":
-    # ===== BATTLE v1 - Toch/Block/Uron/Bron/Glush/Uvorot =====
-    import random
+import random
 
 def calc_battle_turn(attacker, defender, hit_zone):
     """attacker/defender = dict с Toch, Block, Uron, Bron, Glush, Uvorot"""
@@ -1252,10 +1250,11 @@ def battle_page():
 @app.route("/api/battle_hit", methods=["POST"])
 def battle_hit():
     d = request.get_json() or {}
-    # пока тестовый противник, потом возьмем из БД
     attacker = {"Toch": 15, "Block": 10, "Uron": 20, "Bron": 5, "Glush": 8, "Uvorot": 12, "_seq": d.get("seq", [])}
     defender = {"Toch": 12, "Block": 8, "Uron": 18, "Bron": 4, "Glush": 5, "Uvorot": 10}
     res = calc_battle_turn(attacker, defender, int(d.get("zone", 1)))
     res["seq"] = attacker["_seq"]
     return jsonify(res)
+
+if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)
