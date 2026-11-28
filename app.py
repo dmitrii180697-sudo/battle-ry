@@ -667,8 +667,25 @@ def fight_battle():
             else: add_loss(uid)
         return jsonify({"enemy_hp": cur_en, "enemy_max": int(f.get("enemy_max",20)), "my_hp": cur_my, "my_max": my_max_hp, "dmg": dmg, "edmg": edmg, "hit_count": hit_cnt, "super_used": super_used, "super_hits": super_hits, "need_for_next": max(0, 5 - super_hits), "missed": missed, "blocked": blocked, "stunned": stunned, "crit": is_crit, "finished": finished, "won": won, "enemy_name": f.get("enemy_name"), "enemy_img": f.get("enemy_img"), "reward_g": int(f.get("reward_g",0)), "reward_s": int(f.get("reward_s",0)), "reward_r": int(f.get("reward_r",0))})
 
-    # GET - страница боя
-    return render_page(f'''<div class="wrap" style="padding:12px"><h2 style="text-align:center">⚔️ Бой: {f.get("enemy_name")}</h2><div style="text-align:center"><img src="/static/{f.get("enemy_img")}" style="width:140px;height:140px;object-fit:contain"></div><div style="background:#fdf6c8;border:2px solid #8a6a3d;border-radius:10px;padding:12px;margin:10px 0">👹 Враг HP: <b id="ehp">{f.get("enemy_hp")}</b> / {f.get("enemy_max")}<br>❤️ Ты HP: <b id="mhp">{f.get("my_hp")}</b><br><div id="log" style="margin-top:8px;min-height:40px"></div></div><button onclick="doHit('hit')" class="btn-orange">🗡️ Удар</button><button onclick="doHit('super')" class="btn-orange">💥 Супер (<span id="need">{max(0, 5 - int(f.get("super_hits",0)))}</span>)</button><button onclick="doHit('shield')" class="btn-orange">🛡️ Щит</button><script>async function doHit(m){{let r=await fetch("/fight_battle",{{method:"POST",headers:{{"Content-Type":"application/json"}},body:JSON.stringify({{m:m}})}});let d=await r.json();document.getElementById("ehp").innerText=d.enemy_hp;document.getElementById("mhp").innerText=d.my_hp;document.getElementById("need").innerText=d.need_for_next;let t="";if(d.missed)t="Промах! Уворот врага";else if(d.dmg)t="Ты ударил на "+d.dmg;if(d.blocked)t+=" (блок!)";if(d.crit)t+=" СУПЕР!";if(d.edmg)t+=" | Враг ударил на "+d.edmg;document.getElementById("log").innerText=t;if(d.finished){{alert(d.won?"🏆 Победа! +"+d.reward_g+"🪙":"💀 Поражение");location.href="/game";}}}} </script></div>''', False)
+        # GET - ТВОЙ battle.html, не трогаем дизайн
+    my_hp_now = int(f.get("my_hp", 20))
+    en_hp_now = int(f.get("enemy_hp", 20))
+    en_max = int(f.get("enemy_max", 20) or 20)
+    return render_template("battle.html",
+        lvl=lvl,
+        enemy_type=f.get("enemy_name", "Враг"),
+        enemy_img=f.get("enemy_img", "ancient_warrior.png"),
+        player_img="barbarian_game_size.png",
+        my_hp=my_hp_now,
+        my_max_hp=my_max_hp,
+        my_per=int(my_hp_now * 100 / max(1, my_max_hp)),
+        enemy_hp=en_hp_now,
+        enemy_max=en_max,
+        enemy_per=int(en_hp_now * 100 / max(1, en_max)),
+        super_used=int(f.get("super_used", 0)),
+        need_for_next=max(0, 5 - int(f.get("super_hits", 0))),
+        hit_cnt=int(f.get("hit_count", 0)),
+    )
 
         
 BAD_WORDS = ["бля", "хуй", "пизд", "сука", "ебан", "нахуй", "fuck", "shit"]
