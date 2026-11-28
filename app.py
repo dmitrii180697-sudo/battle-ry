@@ -663,9 +663,9 @@ def fight_battle():
             if won:
                 session["reward_xp"] = int(cfg.get("xp", 15))
                 add_win(uid)
-            else: add_loss(uid)
-        return jsonify({"enemy_hp": cur_en, "enemy_max": int(f.get("enemy_max",20)), "my_hp": cur_my, "my_max": my_max_hp, "dmg": dmg, "last_dmg": dmg, "edmg": edmg, "hit_count": hit_cnt, "hit_cnt": hit_cnt, "super_used": super_used, "super_hits": super_hits, "need_for_next": max(0, 5 - super_hits), "missed": missed, "blocked": blocked, "stunned": stunned, "crit": is_crit, "finished": finished, "won": won, "is_win": won, "enemy_name": f.get("enemy_name"), "enemy_img": f.get("enemy_img"), "reward_g": int(f.get("reward_g",0)), "reward_s": int(f.get("reward_s",0)), "reward_r": int(f.get("reward_r",0))})
-        # GET - ТВОЙ battle.html, не трогаем дизайн
+            else:
+                add_loss(uid)
+    return jsonify("enemy_hp": cur_en, "enemy_max": int(f.get("enemy_max",20)), "my_hp": cur_my, "my_max": my_max_hp, "dmg": last_dmg if 'last_dmg' in locals() else 0, "finished": finished, "is_win": won if finished else False, "reward_g": int(cfg.get("gold", 0)) if finished and won else 0, "reward_s": int(cfg.get("silver", 0)) if finished and won else 0, "reward_r": int(cfg.get("rubin", 0)) if finished and won else 0)
     my_hp_now = int(f.get("my_hp", 20))
     en_hp_now = int(f.get("enemy_hp", 20))
     en_max = int(f.get("enemy_max", 20) or 20)
