@@ -294,15 +294,15 @@ def vals(p):
 
 def add_win(uid):
     try:
-        rg = session.get("reward_g", 0); rs = session.get("reward_s", 0); rr = session.get("reward_r", 0)
+        rg = session.get("reward_g", 0); rs = session.get("reward_s", 0); rr = session.get("reward_r", 0); rx = int(session.get("reward_xp", 0) or 0)
         f = get_fight_db(uid)
         if f:
             rg = int(f.get("reward_g", rg or 0)); rs = int(f.get("reward_s", rs or 0)); rr = int(f.get("reward_r", rr or 0))
         conn = get_db(); cur = conn.cursor()
         if DATABASE_URL:
-            cur.execute("UPDATE players SET wins=COALESCE(wins,0)+1, gold=COALESCE(gold,0)+%s, silver=COALESCE(silver,0)+%s, rubin=COALESCE(rubin,0)+%s, exp=COALESCE(exp,0)+10 WHERE id=%s",(rg, rs, rr, uid))
+            cur.execute("UPDATE players SET wins=COALESCE(wins,0)+1, gold=COALESCE(gold,0)+%s, silver=COALESCE(silver,0)+%s, rubin=COALESCE(rubin,0)+%s, exp=COALESCE(exp,0)+%s WHERE id=%s",(rg, rs, rr, rx, uid))
         else:
-            cur.execute("UPDATE players SET wins=COALESCE(wins,0)+1, gold=COALESCE(gold,0)+?, silver=COALESCE(silver,0)+?, rubin=COALESCE(rubin,0)+?, exp=COALESCE(exp,0)+10 WHERE id=?",(rg, rs, rr, uid))
+            cur.execute("UPDATE players SET wins=COALESCE(wins,0)+1, gold=COALESCE(gold,0)+?, silver=COALESCE(silver,0)+?, rubin=COALESCE(rubin,0)+?, exp=COALESCE(exp,0)+? WHERE id=?",(rg, rs, rr, rx, uid))
         conn.commit()
         if DATABASE_URL: cur.execute("SELECT exp FROM players WHERE id=%s",(uid,))
         else: cur.execute("SELECT exp FROM players WHERE id=?",(uid,))
@@ -612,7 +612,7 @@ def fight_battle():
         p_bron = lvl + int(st.get("armor", 0))
         p_glush = int(st.get("stun", 0)) + 5
         p_uvorot = lvl + int(st.get("dodge", 0))
-        e_toch = 10; e_block = 8
+        e_toch = 10; 
         e_uron = (int(f.get("enemy_dmg_min",2)) + int(f.get("enemy_dmg_max",4))) // 2
         e_bron = 2; e_glush = 5; e_uvorot = 8
         missed = False; blocked = False; is_crit = False; stunned = False
@@ -644,10 +644,7 @@ def fight_battle():
             if random.randint(1, 100) > hit_ch:
                 missed = True; dmg = 0
             else:
-                if random.randint(1, 100) <= e_block:
-                    blocked = True; dmg = max(1, int((p_uron - e_bron) * 0.5))
-                else:
-                    dmg = max(1, p_uron - e_bron)
+                dmg = max(1, p_uron - e_bron)
                 dmg = int(dmg * random.uniform(0.85, 1.15))
                 if random.randint(1, 100) <= p_glush: stunned = True
             if dmg > 0: cur_en = max(0, cur_en - dmg)
@@ -663,7 +660,9 @@ def fight_battle():
         finished = cur_en <= 0 or cur_my <= 0
         won = cur_en <= 0 and cur_my > 0
         if finished:
-            if won: add_win(uid)
+            if won:
+                session["reward_xp"] = int(cfg.get("xp", 15))
+                add_win(uid)
             else: add_loss(uid)
         return jsonify({"enemy_hp": cur_en, "enemy_max": int(f.get("enemy_max",20)), "my_hp": cur_my, "my_max": my_max_hp, "dmg": dmg, "last_dmg": dmg, "edmg": edmg, "hit_count": hit_cnt, "hit_cnt": hit_cnt, "super_used": super_used, "super_hits": super_hits, "need_for_next": max(0, 5 - super_hits), "missed": missed, "blocked": blocked, "stunned": stunned, "crit": is_crit, "finished": finished, "won": won, "is_win": won, "enemy_name": f.get("enemy_name"), "enemy_img": f.get("enemy_img"), "reward_g": int(f.get("reward_g",0)), "reward_s": int(f.get("reward_s",0)), "reward_r": int(f.get("reward_r",0))})
         # GET - ТВОЙ battle.html, не трогаем дизайн

@@ -4,9 +4,16 @@
     "img": "ancient_warrior.png",
     "hp": 20,
     "dmg": [2, 4],
+    "damage": 3,
+    "accuracy": 5,
+    "armor": 2,
+    "dodge": 5,
+    "stun": 0,
+    "crit": 5,
     "gold": 2,
     "silver": 10,
     "rubin": 0,
+    "xp": 15,
     "location": "lager"
   },
   "beast": {
@@ -14,9 +21,16 @@
     "img": "spirit_wolf_left.png",
     "hp": 100,
     "dmg": [4, 7],
+    "damage": 5,
+    "accuracy": 8,
+    "armor": 0,
+    "dodge": 10,
+    "stun": 10,
+    "crit": 10,
     "gold": 5,
     "silver": 20,
     "rubin": 1,
+    "xp": 25,
     "location": "lager"
   }
 }
