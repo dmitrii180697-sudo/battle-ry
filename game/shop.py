@@ -13,7 +13,7 @@ def game():
     return render_template_string(f"""
     <div style="max-width:420px;margin:0 auto;background:#0b131e;color:#fff;min-height:100vh;padding:15px;font-family:Arial">
     <h2 style="text-align:center">⚔️ {p['login']} | {p['level']} ур.</h2>
-    <p style="text-align:center">❤️ {p['hp']}/{p['max_hp']} | 🪙 {p['gold']} | ⚪ {p['silver']} | 💎 {p['rubin']} | ⭐ {p['xp']} XP</p>
+    <p style="text-align:center">❤️ {p['hp']}/{p.get('max_hp', p['hp'])} | 💰 {p['gold']} | ⭐ {p['level']} ({p['xp']}/{p['xp_next']}) | ⚔️ {p['attack']} | 🛡️ {p['defense']}</p>
     <p style="text-align:center;font-size:13px">⚔️ {st['damage']} | 🎯 {st['accuracy']} | 🛡️ {st['armor']} | 💨 {st['dodge']} | 🧱 {st['block']}</p>
     <a href="/promysel" style="display:block;background:#d99b38;color:#fff;text-align:center;padding:14px;border-radius:9px;text-decoration:none;font-weight:bold">🌲 ПРОМЫСЕЛ — В БОЙ</a>
     <a href="/shop" style="display:block;background:#2f5a7a;color:#fff;text-align:center;padding:12px;border-radius:9px;text-decoration:none;margin-top:8px">🛒 Магазин</a>
