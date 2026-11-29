@@ -1,206 +1,168 @@
-import os, json
+import json
 from flask import request, session, redirect, render_template_string
 from . import admin_bp
+from game.helpers import load_json, save_json, get_db, get_player_by_login, norm_item
 
-# --- helpers ---
-def _load_json(name):
-    p = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", f"{name}.json")
-    try:
-        with open(p, encoding="utf-8") as f:
-            return json.load(f)
-    except:
-        return {}
+CATS = ["weapon", "armor", "shield", "potion", "scroll"]
 
-def _save_json(name, data):
-    p = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", f"{name}.json")
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    with open(p, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+def _row_to_dict(row):
+    if not row:
+        return None
+    if isinstance(row, dict):
+        return dict(row)
+    return {k: row[k] for k in row.keys()}
 
-def _get_db():
-    import psycopg2
-    from psycopg2.extras import RealDictCursor
-    DATABASE_URL = os.environ.get("DATABASE_URL")
-    if DATABASE_URL and DATABASE_URL.startswith("postgres://"):
-        DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
-    if DATABASE_URL:
-        return psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor), True
-    else:
-        import sqlite3
-        conn = sqlite3.connect('/tmp/battle.db')
-        conn.row_factory = sqlite3.Row
-        return conn, False
+def _get_player_by_login(login):
+    conn, is_pg = get_db()
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT * FROM players WHERE login=%s" if is_pg else "SELECT * FROM players WHERE login=?",
+        (login,)
+    )
+    row = cur.fetchone()
+    cur.close(); conn.close()
+    return _row_to_dict(row)
 
 def _is_admin():
     if "uid" not in session:
         return False
-    try:
-        conn, is_pg = _get_db(); cur = conn.cursor()
-        q = "SELECT login FROM players WHERE id=%s" if is_pg else "SELECT login FROM players WHERE id=?"
-        cur.execute(q, (session["uid"],))
-        row = cur.fetchone(); cur.close(); conn.close()
-        if not row: return False
-        login = row["login"] if isinstance(row, dict) else row[0]
-        return login == "admin"
-    except:
-        return False
+    p = _get_player_by_login("admin")
+    # проверяем по сессии, а не только по логину admin
+    from game.helpers import get_player
+    me = get_player(session["uid"])
+    return me and me.get("login") == "admin"
 
-def _get_player_by_login(login):
-    conn, is_pg = _get_db(); cur = conn.cursor()
-    q = "SELECT * FROM players WHERE login=%s" if is_pg else "SELECT * FROM players WHERE login=?"
-    cur.execute(q, (login,))
-    row = cur.fetchone(); cur.close(); conn.close()
-    if not row: return None
-    return dict(row) if isinstance(row, dict) else dict(row)
+def _load_shop():
+    raw = load_json("shop") or {}
+    for cat in CATS:
+        if cat not in raw:
+            raw[cat] = []
+    return raw
 
-def _get_all_logins():
-    try:
-        conn, is_pg = _get_db(); cur = conn.cursor()
-        cur.execute("SELECT login FROM players ORDER BY login")
-        rows = cur.fetchall(); cur.close(); conn.close()
-        logins = []
-        for r in rows:
-            l = r["login"] if isinstance(r, dict) else r[0]
-            if l and l != "admin":
-                logins.append(l)
-        return logins
-    except:
-        return []
-
-# Категории -> слот в снаряжении
-CATS = {
-    "weapon": "⚔️ Оружие",
-    "shield": "🛡️ Щит",
-    "helmet": "🪖 Шлем",
-    "gloves": "🧤 Перчатки",
-    "armor": "👕 Доспехи",
-    "boots": "🥾 Обувь",
-    "amulet": "📿 Амулет",
-    "ring": "💍 Кольцо",
-    "potion": "🧪 Эликсир",
-}
-
-@admin_bp.route("/items", methods=["GET", "POST"])
-def admin_items():
+@admin_bp.route("/items")
+def items_list():
     if not _is_admin():
-        return "⛔ Нет доступа! <a href='/game'>На главную</a>"
-    msg = ""
-    shop = _load_json("shop")
-    if not isinstance(shop, dict):
-        shop = {}
+        return redirect("/login")
+    shop = _load_shop()
+    html = ""
+    for cat in CATS:
+        html += f"<h3>{cat} ({len(shop.get(cat, []))})</h3>"
+        for it in shop.get(cat, []):
+            html += f"""<div style="background:#fff;border:1px solid #ccc;padding:10px;margin:5px 0;display:flex;gap:10px;align-items:center;color:#000">
+            <span style="font-size:24px">{it.get('icon','📦')}</span>
+            <div style="flex:1;text-align:left"><b>{it.get('name')} [{it.get('id')}]</b><br>
+            <small>⚔️{it.get('damage',0)} 🎯{it.get('accuracy',0)} 🛡️{it.get('armor',0)} 💨{it.get('dodge',0)} 🧱{it.get('block',0)} ❤️{it.get('hp',0)} | {it.get('gold',0)}🪙 {it.get('silver',0)}⚪ {it.get('rubin',0)}💎 | Ур.{it.get('level',1)} | {it.get('location','')}</small></div>
+            <a href="/admin/items/edit/{cat}/{it.get('id')}" style="background:#2f5a7a;color:#fff;padding:6px 10px;border-radius:6px;text-decoration:none">Изменить</a>
+            <a href="/admin/items/delete/{cat}/{it.get('id')}" onclick="return confirm('Удалить?')" style="background:#c92a2a;color:#fff;padding:6px 10px;border-radius:6px;text-decoration:none">Удалить</a>
+            </div>"""
+    return render_template_string(f"""
+    <div style="max-width:600px;margin:0 auto;font-family:Arial;padding:15px">
+    <h2>🛠 Админка — вещи</h2>
+    <a href="/game">← Назад</a> |
+    <a href="/admin/items/create" style="background:green;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none">+ Создать вещь</a> |
+    <a href="/admin/give" style="background:#ff8c00;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none">Выдать игроку</a>
+    {html}
+    </div>""")
+
+@admin_bp.route("/items/create", methods=["GET","POST"])
+@admin_bp.route("/items/edit/<cat>/<item_id>", methods=["GET","POST"])
+def items_edit(cat=None, item_id=None):
+    if not _is_admin():
+        return redirect("/login")
+    shop = _load_shop()
+    item = None
+    if cat and item_id:
+        for it in shop.get(cat, []):
+            if str(it.get("id")) == str(item_id):
+                item = it
+                break
     if request.method == "POST":
-        action = request.form.get("action")
-        if action == "create":
-            cat = request.form.get("cat", "weapon")
-            def _int(name):
-                try: return int(request.form.get(name) or 0)
-                except: return 0
-            new_item = {
-                "id": request.form.get("item_id", "").strip() or f"item_{len(shop.get(cat, []))+1}",
-                "name": request.form.get("name", "Новая вещь"),
-                "icon": request.form.get("icon", "📦"),
-                # --- ТВОИ СТАТЫ ---
-                "damage": _int("damage"),
-                "accuracy": _int("accuracy"),
-                "armor": _int("armor"),
-                "dodge": _int("dodge"),
-                "block": _int("block"),
-                "hp": _int("hp"),
-                "stun": _int("stun"),
-                # --- ЦЕНЫ ---
-                "gold": _int("gold"),
-                "silver": _int("silver"),
-                "rubin": _int("rubin"),
-                "level": _int("level") or 1,
-                "location": request.form.get("location") or None,
-                "desc": request.form.get("desc", ""),
-            }
-            if cat not in shop: shop[cat] = []
-            shop[cat].append(new_item)
-            _save_json("shop", shop)
-            msg = f"✅ Создано: {new_item['name']} ({CATS.get(cat, cat)})"
-        elif action == "give":
-            login = request.form.get("target_login", "").strip()
-            cat = request.form.get("cat")
-            item_id = request.form.get("item_id")
-            p = _get_player_by_login(login)
-            if not p:
-                msg = "❌ Игрок не найден"
-            else:
-                try:
-                    conn, is_pg = _get_db(); cur = conn.cursor()
-                    q = "SELECT inventory, equipped FROM players WHERE id=%s" if is_pg else "SELECT inventory, equipped FROM players WHERE id=?"
-                    cur.execute(q, (p["id"],))
-                    r = cur.fetchone()
-                    inv = json.loads(r["inventory"] or "[]") if r and r["inventory"] else []
-                    eq = json.loads(r["equipped"] or "{}") if r and r["equipped"] else {}
-                    inv.append({"id": item_id, "cat": cat})
-                    q2 = "UPDATE players SET inventory=%s, equipped=%s WHERE id=%s" if is_pg else "UPDATE players SET inventory=?, equipped=? WHERE id=?"
-                    cur.execute(q2, (json.dumps(inv), json.dumps(eq), p["id"]))
-                    conn.commit(); cur.close(); conn.close()
-                    msg = f"✅ Выдано {login}: {item_id}"
-                except Exception as e:
-                    msg = f"❌ Ошибка: {e}"
-        elif action == "delete":
-            cat = request.form.get("cat"); item_id = request.form.get("item_id")
-            if cat in shop:
-                shop[cat] = [x for x in shop[cat] if str(x.get("id")) != str(item_id)]
-                _save_json("shop", shop)
-                msg = f"🗑️ Удалено {item_id}"
-        shop = _load_json("shop")
+        f = request.form
+        new_item = {
+            "id": f.get("id","").strip(),
+            "name": f.get("name","").strip(),
+            "icon": f.get("icon","📦"),
+            "damage": int(f.get("damage") or 0),
+            "accuracy": int(f.get("accuracy") or 0),
+            "armor": int(f.get("armor") or 0),
+            "dodge": int(f.get("dodge") or 0),
+            "block": int(f.get("block") or 0),
+            "hp": int(f.get("hp") or 0),
+            "stun": int(f.get("stun") or 0),
+            "gold": int(f.get("gold") or 0),
+            "silver": int(f.get("silver") or 0),
+            "rubin": int(f.get("rubin") or 0),
+            "level": int(f.get("level") or 1),
+            "location": f.get("location","").strip(),
+        }
+        new_cat = f.get("cat","weapon")
+        # удалить старую версию если редактируем
+        if cat and item_id:
+            shop[cat] = [x for x in shop.get(cat, []) if str(x.get("id")) != str(item_id)]
+        # если такой id уже есть в новой категории — заменить
+        shop[new_cat] = [x for x in shop.get(new_cat, []) if str(x.get("id")) != str(new_item["id"])]
+        shop[new_cat].append(new_item)
+        save_json("shop", shop)
+        return redirect("/admin/items")
+    it = item or {"id":"","name":"","icon":"📦","damage":0,"accuracy":0,"armor":0,"dodge":0,"block":0,"hp":0,"stun":0,"gold":0,"silver":0,"rubin":0,"level":1,"location":""}
+    cat_opts = "".join([f'<option value="{c}" {"selected" if c==(cat or "weapon") else ""}>{c}</option>' for c in CATS])
+    fields = ""
+    for k in ["id","name","icon","damage","accuracy","armor","dodge","block","hp","stun","gold","silver","rubin","level","location"]:
+        fields += f'<label>{k}: <input name="{k}" value="{it.get(k,"")}" style="width:100%;padding:8px;margin:4px 0"></label><br>'
+    return render_template_string(f"""
+    <div style="max-width:480px;margin:0 auto;font-family:Arial;padding:15px">
+    <h2>{'Изменить' if item else 'Создать'} вещь</h2>
+    <form method="post">
+    Категория: <select name="cat" style="width:100%;padding:8px">{cat_opts}</select><br>
+    {fields}
+    <button style="width:100%;padding:12px;background:green;color:#fff;border:0;border-radius:8px">СОХРАНИТЬ</button>
+    </form><a href="/admin/items">← Назад</a></div>""")
 
-    # --- СПИСОК ВСЕХ ИГРОКОВ ДЛЯ ПОИСКА ---
-    all_logins = _get_all_logins()
-    players_options = "".join([f'<option value="{l}"></option>' for l in all_logins])
+@admin_bp.route("/items/delete/<cat>/<item_id>")
+def items_delete(cat, item_id):
+    if not _is_admin():
+        return redirect("/login")
+    shop = _load_shop()
+    shop[cat] = [x for x in shop.get(cat, []) if str(x.get("id")) != str(item_id)]
+    save_json("shop", shop)
+    return redirect("/admin/items")
 
-    items_html = ""
+@admin_bp.route("/give", methods=["GET","POST"])
+def give():
+    if not _is_admin():
+        return redirect("/login")
+    shop = _load_shop()
+    if request.method == "POST":
+        login = request.form.get("login","").strip()
+        item_id = request.form.get("item_id","").strip()
+        p = _get_player_by_login(login)
+        if not p:
+            return f"Игрок {login} не найден! <a href='/admin/give'>Назад</a>"
+        # найти категорию вещи
+        found_cat = None
+        for cat, lst in shop.items():
+            for it in lst:
+                if str(it.get("id")) == str(item_id):
+                    found_cat = cat
+                    break
+        if not found_cat:
+            return f"Вещь {item_id} не найдена! <a href='/admin/give'>Назад</a>"
+        conn, is_pg = get_db()
+        cur = conn.cursor()
+        inv = json.loads(p.get("inventory") or "[]")
+        inv.append({"id": item_id, "cat": found_cat})
+        cur.execute("UPDATE players SET inventory=%s WHERE id=%s" if is_pg else "UPDATE players SET inventory=? WHERE id=?", (json.dumps(inv), p["id"]))
+        conn.commit(); cur.close(); conn.close()
+        return f"Выдано {item_id} игроку {login}! <a href='/admin/items'>Назад</a>"
+    opts = ""
     for cat, lst in shop.items():
-        cat_name = CATS.get(cat, cat)
-        items_html += f"<h3 style='margin-top:20px'>{cat_name} ({len(lst)})</h3>"
         for it in lst:
-            stats = f"⚔️{it.get('damage',0)} 🎯{it.get('accuracy',0)} 🛡️{it.get('armor',0)} 💨{it.get('dodge',0)} 🧱{it.get('block',0)} ❤️{it.get('hp',0)} 💫{it.get('stun',0)}"
-            items_html += f"""
-            <div style="background:#fdf6c8;border:2px solid #8a6a3d;border-radius:10px;padding:10px;margin:6px 0;display:flex;gap:8px;align-items:center">
-              <span style="font-size:28px">{it.get('icon','📦')}</span>
-              <div style="flex:1;text-align:left"><b>{it.get('name')}</b><br><small>ID: {it.get('id')} | {stats}<br>{it.get('gold',0)}🪙 {it.get('silver',0)}⚪ {it.get('rubin',0)}💎 | Ур.{it.get('level',1)}</small></div>
-              <form method="post"><input type="hidden" name="action" value="delete"><input type="hidden" name="cat" value="{cat}"><input type="hidden" name="item_id" value="{it.get('id')}"><button style="background:#c92a2a;color:#fff;border:0;padding:6px 10px;border-radius:6px">🗑️</button></form>
-            </div>
-            <form method="post" style="background:#e8ffd6;border:2px solid green;border-radius:10px;padding:8px;margin:-2px 0 8px;display:flex;gap:6px"><input type="hidden" name="action" value="give"><input type="hidden" name="cat" value="{cat}"><input type="hidden" name="item_id" value="{it.get('id')}"><input name="target_login" list="players_list" placeholder="🔍 Логин игрока" autocomplete="off" required style="flex:1"><datalist id="players_list">{players_options}</datalist><button style="background:green;color:#fff;border:0;padding:8px 12px;border-radius:6px;font-weight:bold">🎁 ВЫДАТЬ</button></form>
-            """
-    # опции категорий для формы
-    cat_options = "".join([f'<option value="{k}">{v}</option>' for k, v in CATS.items()])
-    html = f"""
-    <div style="max-width:480px;margin:0 auto;background:#e8d6a8;min-height:100vh;padding:15px">
-      <h2 style="text-align:center">🛒 АДМИН: ВЕЩИ</h2>
-      <p style="text-align:center;color:green;font-weight:bold">{msg}</p>
-      <a href="/admin" style="display:block;text-align:center;margin-bottom:10px">← Назад в админку</a>
-      <h3>➕ Создать вещь</h3>
-      <form method="post" style="background:#fff;border:2px solid #8a6a3d;border-radius:10px;padding:12px">
-        <input type="hidden" name="action" value="create">
-        <b>Тип вещи:</b> <select name="cat">{cat_options}</select>
-        ID (англ, без пробелов): <input name="item_id" placeholder="naprimer: mech_topor" required>
-        Название: <input name="name" placeholder="Меч Топор" required>
-        Иконка (эмодзи): <input name="icon" value="🗡️">
-        <h4 style="margin:10px 0 5px">⚔️ Характеристики</h4>
-        Урон: <input name="damage" type="number" value="0">
-        Точность: <input name="accuracy" type="number" value="0">
-        Броня: <input name="armor" type="number" value="0">
-        Уворот: <input name="dodge" type="number" value="0">
-        Блок: <input name="block" type="number" value="0">
-        Здоровье: <input name="hp" type="number" value="0">
-        Оглушение: <input name="stun" type="number" value="0">
-        <h4 style="margin:10px 0 5px">💰 Цена и прочее</h4>
-        Цена золото: <input name="gold" type="number" value="0">
-        Цена серебро: <input name="silver" type="number" value="0">
-        Цена рубины: <input name="rubin" type="number" value="0">
-        Треб. уровень: <input name="level" type="number" value="1">
-        Локация (пусто = везде): <input name="location" placeholder="lager / zostava / пусто">
-        Описание: <input name="desc" placeholder="Крутой меч">
-        <button style="width:100%;background:#ff8c00;color:#fff;padding:12px;border:0;border-radius:8px;font-weight:900;margin-top:8px">➕ СОЗДАТЬ ВЕЩЬ</button>
-      </form>
-      <h3 style="margin-top:20px">📦 Все вещи в магазине</h3>
-      {items_html if items_html else "<p>Пока пусто</p>"}
-      <a href="/game" style="display:block;text-align:center;margin-top:15px">← На главную</a>
-    </div>
-    """
-    return render_template_string(html)
+            opts += f'<option value="{it.get("id")}">{cat} — {it.get("name")} [{it.get("id")}]</option>'
+    return render_template_string(f"""
+    <div style="max-width:480px;margin:0 auto;font-family:Arial;padding:15px">
+    <h2>🎁 Выдать вещь</h2>
+    <form method="post">
+    Логин: <input name="login" required style="width:100%;padding:10px;margin:5px 0"><br>
+    Вещь: <select name="item_id" style="width:100%;padding:10px">{opts}</select><br>
+    <button style="width:100%;padding:12px;background:#ff8c00;color:#fff;border:0;border-radius:8px;margin-top:10px">ВЫДАТЬ</button>
+    </form><a href="/admin/items">← Назад</a></div>""")

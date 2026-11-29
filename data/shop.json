@@ -1,32 +1,42 @@
 {
   "weapon": [
-    {"id": "sword_1", "name": "⚔️ Ржавый меч", "desc": "Слабый, но лучше чем кулаки", "gold": 5, "silver": 0, "rubin": 0, "level": 1, "location": "lager", "damage": 3, "dodge": 0, "armor": 0, "icon": "🗡️"},
-    {"id": "sword_2", "name": "⚔️ Стальной меч", "desc": "Крепкий меч воина", "gold": 20, "silver": 0, "rubin": 0, "level": 2, "location": "lager", "damage": 6, "dodge": 0, "armor": 0, "icon": "⚔️"},
-    {"id": "axe_1", "name": "🪓 Боевой топор", "desc": "Тяжелый и страшный", "gold": 0, "silver": 0, "rubin": 2, "level": 3, "location": "zastava", "damage": 9, "dodge": 1, "armor": 0, "icon": "🪓"},
-    {"id": "dubina_1", "name": "🪵 Крепкая дубина", "desc": "Простая, но бьет больно", "gold": 13, "silver": 0, "rubin": 0, "level": 1, "location": "lager", "damage": 4, "dodge": 0, "armor": 0, "icon": "🪵"},
-    {"id": "sekira_1", "name": "🪓 Секира", "desc": "Для настоящих воинов", "gold": 23, "silver": 0, "rubin": 0, "level": 2, "location": "zastava", "damage": 7, "dodge": 2, "armor": 0, "icon": "🪓"},
-    {"id": "sabla_1", "name": "🗡️ Сабля", "desc": "Быстрая и острая", "gold": 21, "silver": 0, "rubin": 0, "level": 4, "location": "les", "damage": 10, "dodge": 4, "armor": 0, "icon": "🗡️"},
-    {"id": "bulava_1", "name": "🔨 Железная булава", "desc": "Крушит все", "gold": 94, "silver": 0, "rubin": 0, "level": 5, "location": "oboz", "damage": 15, "dodge": 0, "armor": 0, "icon": "🔨"},
-    {"id": "w_hram_sekira", "name": "🪓 Секира Полумесяца", "desc": "Секира в форме полумесяца. Стиль: Урон. Раскол брони +10 | Проникающий урон +30 | Ярость Боя +3", "gold": 0, "silver": 0, "rubin": 800, "level": 21, "location": "hram voina", "damage": 55, "dodge": -15, "armor": 0, "health": 80, "block": 10, "accuracy": -16, "stun": 10, "style": "Урон", "icon": "🪓", "image": "hram_sekira.jpg"},
-    {"id": "w_hram_disk", "name": "☀️ Солнечный диск", "desc": "Прикрывшись им, можно лежать, загорать. Стиль: Броня. Бронирование +1 до +30 за 30 ходов | Заживление ран +4 | Припечатка +25 | Броня +6 | Здоровье +480", "gold": 0, "silver": 0, "rubin": 400, "level": 21, "location": "hram voina", "damage": 10, "dodge": -18, "armor": 25, "health": 200, "block": 0, "accuracy": 10, "stun": -8, "style": "Броня", "icon": "☀️", "image": "hram_disk.jpg"},
-    {"id": "w_hram_pelta", "name": "🌙 Лунная пельта", "desc": "Щит в форме полумесяца. Стиль: Урон. Ярость боя +2 x5 | Урон +6 | Прицеливание +2 x5 | Блок +36 | Привычка к щиту +10 x10", "gold": 0, "silver": 0, "rubin": 400, "level": 21, "location": "hram voina", "damage": 40, "dodge": -20, "armor": 5, "health": 150, "block": 90, "accuracy": 10, "stun": 5, "quantity": 30, "style": "Урон", "icon": "🌙", "image": "hram_pelta.jpg"},
-    {"id": "w_hram_daga", "name": "☄️ Дага Метеоров", "desc": "Выкована из метеоритного железа. Стиль: Уворот. ВМЕСТО ЩИТА. Отвод глаз +8 | Порезы +10 | Обход щита +20", "gold": 0, "silver": 0, "rubin": 400, "level": 21, "location": "hram voina", "damage": 30, "dodge": 10, "armor": 0, "health": 60, "block": 0, "accuracy": 15, "stun": 15, "style": "Уворот", "icon": "☄️", "image": "hram_daga.jpg"},
-    {"id": "w_hram_zvezd_shit", "name": "⭐ Звездный щит", "desc": "Очень легкий и крепкий щит. Стиль: Элита. Ярость боя +1 x10 | Заживление ран +3 | Танец ветра 1 x5 (II) | Блок +40 | БОНУС ВСЕХ СТИЛЕЙ", "gold": 0, "silver": 0, "rubin": 500, "level": 21, "location": "hram voina", "damage": 10, "dodge": 2, "armor": 6, "health": 120, "block": 90, "accuracy": 10, "stun": 10, "quantity": 30, "style": "Элита", "icon": "⭐", "image": "hram_zvezd_shit.jpg"},
-    {"id": "w_hram_rapira", "name": "⚔️ Солнечная рапира", "desc": "Предлагают противнику понежиться на солнышке. Стиль: Броня. Проникающий урон +50 | Увечье +8 | Прицеливание +2 x25", "gold": 0, "silver": 0, "rubin": 800, "level": 21, "location": "hram voina", "damage": 25, "dodge": -15, "armor": 5, "health": 200, "block": -5, "accuracy": 35, "stun": -20, "style": "Броня", "icon": "⚔️", "image": "hram_rapira.jpg"},
-    {"id": "w_hram_tsep", "name": "⛓️ Цепные Метеоры", "desc": "Шары-метеоры на цепях. Стиль: Уворот. Проникающий урон +25 | Раскол щита +3 | Прицеливание +1 x5 | Пожирание жизни +5", "gold": 0, "silver": 0, "rubin": 800, "level": 21, "location": "hram voina", "damage": 30, "dodge": 20, "armor": 0, "health": 40, "block": -10, "accuracy": 10, "stun": 35, "style": "Уворот", "icon": "⛓️", "image": "hram_meteory.jpg"},
-    {"id": "w_hram_zvezda", "name": "💀 Звезда Смерти", "desc": "Древняя Империя разрушала ею целые планеты! Стиль: Элита. Проникающий урон +40 | Вампиризм +6 | Оглушающее начало | Раскол брони +2", "gold": 0, "silver": 0, "rubin": 900, "level": 21, "location": "hram voina", "damage": 40, "dodge": 0, "armor": 0, "health": 50, "block": 0, "accuracy": 5, "stun": 20, "style": "Элита", "icon": "💀", "image": "hram_zvezda.jpg"}
+    {"id": "sword_1", "name": "Деревянный меч", "icon": "🗡️", "damage": 2, "accuracy": 2, "armor": 0, "dodge": 0, "block": 0, "hp": 0, "stun": 0, "gold": 10, "silver": 0, "rubin": 0, "level": 1, "location": ""},
+    {"id": "sword_2", "name": "Железный меч", "icon": "⚔️", "damage": 4, "accuracy": 3, "armor": 0, "dodge": 0, "block": 0, "hp": 0, "stun": 0, "gold": 30, "silver": 0, "rubin": 0, "level": 2, "location": ""},
+    {"id": "sword_3", "name": "Стальной меч", "icon": "⚔️", "damage": 6, "accuracy": 4, "armor": 0, "dodge": 0, "block": 0, "hp": 0, "stun": 0, "gold": 60, "silver": 2, "rubin": 0, "level": 3, "location": ""},
+    {"id": "sword_4", "name": "Меч воина", "icon": "⚔️", "damage": 8, "accuracy": 5, "armor": 0, "dodge": 1, "block": 0, "hp": 0, "stun": 0, "gold": 100, "silver": 5, "rubin": 0, "level": 4, "location": ""},
+    {"id": "sword_5", "name": "Меч стража", "icon": "⚔️", "damage": 10, "accuracy": 5, "armor": 0, "dodge": 1, "block": 1, "hp": 0, "stun": 0, "gold": 150, "silver": 10, "rubin": 0, "level": 5, "location": ""},
+    {"id": "sword_6", "name": "Меч охотника", "icon": "⚔️", "damage": 12, "accuracy": 6, "armor": 0, "dodge": 2, "block": 0, "hp": 0, "stun": 0, "gold": 200, "silver": 15, "rubin": 0, "level": 6, "location": ""},
+    {"id": "sword_7", "name": "Меч рыцаря", "icon": "⚔️", "damage": 15, "accuracy": 6, "armor": 0, "dodge": 2, "block": 2, "hp": 5, "stun": 0, "gold": 300, "silver": 20, "rubin": 1, "level": 8, "location": ""},
+    {"id": "sword_8", "name": "Меч героя", "icon": "⚔️", "damage": 18, "accuracy": 7, "armor": 0, "dodge": 2, "block": 2, "hp": 5, "stun": 0, "gold": 400, "silver": 30, "rubin": 1, "level": 10, "location": ""},
+    {"id": "sword_9", "name": "Меч чемпиона", "icon": "⚔️", "damage": 22, "accuracy": 8, "armor": 0, "dodge": 3, "block": 2, "hp": 10, "stun": 0, "gold": 600, "silver": 40, "rubin": 2, "level": 12, "location": ""},
+    {"id": "sword_10", "name": "Меч легенды", "icon": "⚔️", "damage": 26, "accuracy": 9, "armor": 0, "dodge": 3, "block": 3, "hp": 10, "stun": 1, "gold": 800, "silver": 50, "rubin": 3, "level": 15, "location": ""},
+    {"id": "axe_1", "name": "Топор лесоруба", "icon": "🪓", "damage": 5, "accuracy": 1, "armor": 0, "dodge": 0, "block": 0, "hp": 0, "stun": 0, "gold": 25, "silver": 0, "rubin": 0, "level": 2, "location": ""},
+    {"id": "axe_2", "name": "Боевой топор", "icon": "🪓", "damage": 11, "accuracy": 2, "armor": 0, "dodge": 0, "block": 1, "hp": 0, "stun": 1, "gold": 180, "silver": 10, "rubin": 0, "level": 5, "location": ""},
+    {"id": "bow_1", "name": "Лук охотника", "icon": "🏹", "damage": 7, "accuracy": 8, "armor": 0, "dodge": 3, "block": 0, "hp": 0, "stun": 0, "gold": 120, "silver": 5, "rubin": 0, "level": 4, "location": ""},
+    {"id": "dagger_1", "name": "Кинжал", "icon": "🔪", "damage": 5, "accuracy": 10, "armor": 0, "dodge": 5, "block": 0, "hp": 0, "stun": 0, "gold": 80, "silver": 5, "rubin": 0, "level": 3, "location": ""},
+    {"id": "mace_1", "name": "Булава", "icon": "🔨", "damage": 9, "accuracy": 3, "armor": 0, "dodge": 0, "block": 1, "hp": 0, "stun": 2, "gold": 150, "silver": 8, "rubin": 0, "level": 5, "location": ""},
+    {"id": "hram_sword", "name": "Меч Храма Воина", "icon": "✨⚔️", "damage": 35, "accuracy": 12, "armor": 0, "dodge": 5, "block": 5, "hp": 20, "stun": 2, "gold": 0, "silver": 0, "rubin": 50, "level": 21, "location": "hram_voina"},
+    {"id": "hram_axe", "name": "Топор Храма", "icon": "✨🪓", "damage": 40, "accuracy": 8, "armor": 0, "dodge": 2, "block": 3, "hp": 25, "stun": 3, "gold": 0, "silver": 0, "rubin": 60, "level": 21, "location": "hram_voina"},
+    {"id": "hram_bow", "name": "Лук Храма", "icon": "✨🏹", "damage": 30, "accuracy": 18, "armor": 0, "dodge": 8, "block": 0, "hp": 10, "stun": 1, "gold": 0, "silver": 0, "rubin": 50, "level": 21, "location": "hram_voina"}
   ],
   "armor": [
-    {"id": "armor_1", "name": "🧥 Кожаная броня", "desc": "+1 к защите", "gold": 10, "silver": 0, "rubin": 0, "level": 1, "location": "lager", "damage": 0, "dodge": 1, "armor": 3, "icon": "🧥"},
-    {"id": "armor_2", "name": "🛡️ Крепкий щит", "desc": "Держит удар", "gold": 6, "silver": 0, "rubin": 0, "level": 2, "location": "zastava", "damage": 0, "dodge": 0, "armor": 5, "icon": "🛡️"},
-    {"id": "armor_3", "name": "🦺 Кольчужка", "desc": "Надежная защита", "gold": 6, "silver": 0, "rubin": 0, "level": 3, "location": "zastava", "damage": 0, "dodge": 0, "armor": 6, "icon": "🦺"}
+    {"id": "armor_1", "name": "Кожаная броня", "icon": "🥋", "damage": 0, "accuracy": 0, "armor": 2, "dodge": 2, "block": 0, "hp": 5, "stun": 0, "gold": 20, "silver": 0, "rubin": 0, "level": 1, "location": ""},
+    {"id": "armor_2", "name": "Кольчуга", "icon": "🛡️", "damage": 0, "accuracy": 0, "armor": 5, "dodge": 0, "block": 2, "hp": 10, "stun": 0, "gold": 120, "silver": 10, "rubin": 0, "level": 4, "location": ""},
+    {"id": "armor_3", "name": "Латная броня", "icon": "🛡️", "damage": 0, "accuracy": 0, "armor": 10, "dodge": 0, "block": 5, "hp": 20, "stun": 0, "gold": 400, "silver": 30, "rubin": 1, "level": 8, "location": ""},
+    {"id": "hram_armor", "name": "Доспех Храма", "icon": "✨🛡️", "damage": 0, "accuracy": 0, "armor": 20, "dodge": 3, "block": 10, "hp": 40, "stun": 0, "gold": 0, "silver": 0, "rubin": 60, "level": 21, "location": "hram_voina"},
+    {"id": "hram_helmet", "name": "Шлем Храма", "icon": "✨⛑️", "damage": 2, "accuracy": 2, "armor": 8, "dodge": 2, "block": 3, "hp": 15, "stun": 0, "gold": 0, "silver": 0, "rubin": 40, "level": 21, "location": "hram_voina"},
+    {"id": "hram_boots", "name": "Сапоги Храма", "icon": "✨🥾", "damage": 0, "accuracy": 2, "armor": 5, "dodge": 10, "block": 1, "hp": 10, "stun": 0, "gold": 0, "silver": 0, "rubin": 40, "level": 21, "location": "hram_voina"}
+  ],
+  "shield": [
+    {"id": "shield_1", "name": "Деревянный щит", "icon": "🛡️", "damage": 0, "accuracy": 0, "armor": 2, "dodge": 0, "block": 5, "hp": 5, "stun": 0, "gold": 15, "silver": 0, "rubin": 0, "level": 1, "location": ""},
+    {"id": "shield_2", "name": "Железный щит", "icon": "🛡️", "damage": 0, "accuracy": 0, "armor": 4, "dodge": 0, "block": 10, "hp": 10, "stun": 0, "gold": 100, "silver": 5, "rubin": 0, "level": 4, "location": ""},
+    {"id": "hram_shield", "name": "Щит Храма", "icon": "✨🛡️", "damage": 0, "accuracy": 0, "armor": 12, "dodge": 0, "block": 20, "hp": 25, "stun": 0, "gold": 0, "silver": 0, "rubin": 50, "level": 21, "location": "hram_voina"}
   ],
   "potion": [
-    {"id": "potion_1", "name": "🧪 Зелье жизни", "desc": "Восстанавливает HP", "gold": 3, "silver": 0, "rubin": 0, "level": 1, "location": "lager", "damage": 0, "dodge": 0, "armor": 0, "icon": "🧪"}
+    {"id": "potion_1", "name": "Зелье здоровья", "icon": "🧪", "damage": 0, "accuracy": 0, "armor": 0, "dodge": 0, "block": 0, "hp": 20, "stun": 0, "gold": 10, "silver": 0, "rubin": 0, "level": 1, "location": ""},
+    {"id": "potion_2", "name": "Большое зелье", "icon": "🧪", "damage": 0, "accuracy": 0, "armor": 0, "dodge": 0, "block": 0, "hp": 50, "stun": 0, "gold": 30, "silver": 2, "rubin": 0, "level": 5, "location": ""}
   ],
-  "amulet": [],
-  "misc": [],
-  "auction": [],
-  "sell": [],
-  "chars": []
+  "scroll": [
+    {"id": "scroll_1", "name": "Свиток огня", "icon": "📜", "damage": 5, "accuracy": 0, "armor": 0, "dodge": 0, "block": 0, "hp": 0, "stun": 1, "gold": 25, "silver": 2, "rubin": 0, "level": 3, "location": ""}
+  ]
 }
