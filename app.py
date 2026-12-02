@@ -17,14 +17,19 @@ XP_TABLE = [0, 0, 100, 300, 700, 1400, 2600, 4600, 7900, 13300, 22100, 36400, 59
 MAX_LVL = 21
 ADMIN_LOGIN = "admin"
 
-# ===== ADMIN BLUEPRINT - НЕ ЛОМАЕТ ИГРУ ЕСЛИ ПАПКИ НЕТ =====
+# ===== ADMIN BLUEPRINT =====
 try:
     from admin import admin_bp
     app.register_blueprint(admin_bp)
 except Exception as e:
-    print(f"Admin blueprint not loaded: {e} - игра работает без новой админки, старая /admin работает")
-# =========================
+    print(f"Admin blueprint not loaded: {e}")
 
+# ===== GAME BLUEPRINT =====
+try:
+    from game import game_bp
+    app.register_blueprint(game_bp)
+except Exception as e:
+    print(f"Game blueprint not loaded: {e}")
 def get_lvl_by_xp(xp):
     lvl = 1
     for i in range(1, MAX_LVL + 1):
@@ -1275,6 +1280,10 @@ def pvp_arena():
     return render_template("arena.html",
         open_count=0, current_count=0,
         tourney_count=0, raids_count=0)
+
+@app.route("/raid_state")
+def raid_state():
+    return {"active": False}
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)
