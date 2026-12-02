@@ -1282,5 +1282,12 @@ def battle_hit():
     res["eq_damage"] = int(st.get("damage", 0))
     return jsonify(res)
 
+@app.route("/pvp/arena")
+def pvp_arena():
+    if "uid" not in session: return redirect("/")
+    return render_template("arena.html",
+        open_count=0, current_count=0,
+        tourney_count=0, raids_count=0)
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)
