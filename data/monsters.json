@@ -1,7 +1,22 @@
 {
-  "volk": {"name": "Волк", "hp": 20, "damage": 3, "dmg": [1, 3], "dodge": 5, "gold": 10, "silver": 0, "rubin": 0, "xp": 15, "img": "ancient_warrior.png"},
-  "razboynik": {"name": "Разбойник", "hp": 30, "damage": 4, "dmg": [2, 4], "dodge": 8, "gold": 20, "silver": 2, "rubin": 0, "xp": 25, "img": "ancient_warrior.png"},
-  "goblin": {"name": "Гоблин", "hp": 40, "damage": 5, "dmg": [2, 5], "dodge": 10, "gold": 30, "silver": 5, "rubin": 0, "xp": 35, "img": "ancient_warrior.png"},
-  "ork": {"name": "Орк", "hp": 60, "damage": 7, "dmg": [3, 6], "dodge": 5, "gold": 50, "silver": 10, "rubin": 1, "xp": 50, "img": "ancient_warrior.png"},
-  "boss": {"name": "Вожак", "hp": 100, "damage": 10, "dmg": [4, 8], "dodge": 10, "gold": 100, "silver": 20, "rubin": 3, "xp": 100, "img": "ancient_warrior.png"}
+  "warrior": {
+    "name": "Древний воин",
+    "img": "ancient_warrior.png",
+    "hp": 20,
+    "dmg": [2, 4],
+    "gold": 2,
+    "silver": 10,
+    "rubin": 0,
+    "location": "lager"
+  },
+  "beast": {
+    "name": "Дух зверя",
+    "img": "spirit_wolf_left.png",
+    "hp": 100,
+    "dmg": [4, 7],
+    "gold": 5,
+    "silver": 20,
+    "rubin": 1,
+    "location": "lager"
+  }
 }
