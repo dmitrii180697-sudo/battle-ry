@@ -1277,7 +1277,7 @@ def battle_hit():
 @app.route("/pvp/arena")
 def pvp_arena():
     if "uid" not in session: return redirect("/")
-    return render_template("arena.html",
+    return render_template("pvp/arena.html",
         open_count=0, current_count=0,
         tourney_count=0, raids_count=0)
 
