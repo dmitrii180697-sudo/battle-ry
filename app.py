@@ -1092,20 +1092,14 @@ def bank():
 
 @app.route("/pvp")
 def pvp():
-    if "uid" not in session: return redirect("/")
-    try:
-        conn=get_db(); cur=conn.cursor()
-        q = "SELECT * FROM players WHERE id!=%s ORDER BY level DESC" if DATABASE_URL else "SELECT * FROM players WHERE id!=? ORDER BY level DESC"
-        cur.execute(q,(session["uid"],)); rows=cur.fetchall(); cur.close(); conn.close()
-    except: rows=[]
-    items=""
-    for r in rows:
-        nm = r["name"] if isinstance(r,dict) else r[1]
-        lvl = r["level"] if isinstance(r,dict) else r[8]
-        gold = r["gold"] if isinstance(r,dict) else r[4]
-        items+=f'<div style="border:1px solid #444;padding:10px;margin:8px;border-radius:10px">{nm} — Ур. {lvl} | 🪙 {gold}<br><a href="/game"><button>⚔️ Атаковать (скоро)</button></a></div>'
-    if not items: items='<p>Пока никого нет</p>'
-    return render_page(f'<div class="wrap" style="padding:15px;text-align:center"><h2>⚔️ PVP — Выбери соперника</h2>{items}<br><a href="/game"><button>⬅ Назад</button></a></div>')
+    r = get_player()  # <-- оставь ТУ строку, которая у тебя была для получения игрока
+    return render_template("arena.html", 
+        open_duels=[], 
+        active_count=0, 
+        tourney_count=0, 
+        clan_count=0, 
+        p=r
+    )
 
 @app.route("/quests")
 def quests():
