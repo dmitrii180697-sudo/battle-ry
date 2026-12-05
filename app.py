@@ -1092,12 +1092,17 @@ def bank():
 
 @app.route("/pvp")
 def pvp():
-    r = get_player()  # <-- оставь ТУ строку, которая у тебя была для получения игрока
-    return render_template("arena.html", 
-        open_duels=[], 
-        active_count=0, 
-        tourney_count=0, 
-        clan_count=0, 
+    uid = session.get("uid") or request.cookies.get("uid") or request.args.get("uid")
+    if not uid:
+        return redirect("/")
+    r = get_player(uid)
+    if not r:
+        return redirect("/")
+    return render_template("arena.html",
+        open_duels=[],
+        active_count=0,
+        tourney_count=0,
+        clan_count=0,
         p=r
     )
 
