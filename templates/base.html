@@ -5,24 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Игра{% endblock %}</title>
 <style>
-body { background: transparent; color: #fceabb; font-family: Georgia, serif; margin: 0; }
-.panel { max-width: 520px; margin: 0 auto; }
+html, body { margin: 0; padding: 0; background: #000; }
+body { color: #fceabb; font-family: Georgia, serif; }
+.panel { max-width: 520px; margin: 0 auto; position: relative; z-index: 1; }
 .panel-title { text-align: center; font-weight: 700; font-size: 18px; margin: 10px 0; }
-.btn-menu, .btn-gold { ... }
+.btn-menu, .btn-gold { background: #b58d3d; color: #000; border: none; border-radius: 6px; padding: 8px 12px; font-weight: 700; cursor: pointer; }
 .world-bg{
   position: fixed;
   inset: 0;
-  z-index: -1;
+  z-index: 0;
+  background-image: url('/static/img/location/lager.jpg');
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
 }
 </style>
-.btn-menu, .btn-gold { background: #b58d3d; color: #000; border: none; border-radius: 6px; padding: 8px 12px; font-weight: 700; cursor: pointer; }
-</style>
 </head>
 <body>
-  <div class="world-bg" style="background-image: url('/static/img/location/lager.jpg');"></div>  
+  <div class="world-bg"></div>
 {% block content %}{% endblock %}
 </body>
 </html>
