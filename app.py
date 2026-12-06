@@ -723,27 +723,53 @@ def battle_page():
 
 @app.route("/battle/chat_send", methods=["POST"])
 def battle_chat_send():
-    if "uid" not in session:
-        return jsonify({"ok": False, "msg": "нет сессии"})
-    data = request.get_json(silent=True) or {}
-    # поддерживаем и JSON (fetch), и форму
-    text = str(data.get("text") or request.form.get("text") or "").strip()[:200]
-    if not text:
-        return jsonify({"ok": False, "msg": "Пустое сообщение"})
-    ok, msg = chat_check(session["uid"], text)
-    if not ok:
-        return jsonify({"ok": False, "msg": msg})
     try:
-        conn = get_db(); cur = conn.cursor()
-        if DATABASE_URL:
-            cur.execute("INSERT INTO chat_messages (uid, tab, text) VALUES (%s,%s,%s)", (session["uid"], "all", text))
-        else:
-            cur.execute("INSERT INTO chat_messages (uid, tab, text) VALUES (?,?,?)", (session["uid"], "all", text))
-        conn.commit(); cur.close(); conn.close()
+        if "uid" not in session:
+            return jsonify({"ok": False, "msg": "нет сессии"})
+        data = request.get_json(silent=True) or {}
+        text = str(data.get("text") or request.form.get("text") or "").strip()[:200]
+        if not text:
+            return jsonify({"ok": False, "msg": "Пустое сообщение"})
+        ok, msg = chat_check(session["uid"], text)
+        if not ok:
+            return jsonify({"ok": False, "msg": msg})
+        conn = get_db()
+        try:
+            cur = conn.cursor()
+        except Exception:
+            cur = conn
+        # пробуем обе схемы, какая пройдёт
+        inserted = False
+        last_err = None
+        for q, params in [
+            ("INSERT INTO chat_messages (uid, tab, text) VALUES (?,?,?)", (session["uid"], "all", text)),
+            ("INSERT INTO chat_messages (uid, tab, text) VALUES (%s,%s,%s)", (session["uid"], "all", text)),
+            ("INSERT INTO chat_messages (user_id, tab, text, time) VALUES (?,?,?,?)", (session["uid"], "all", text, "00:00")),
+        ]:
+            try:
+                cur.execute(q, params)
+                conn.commit()
+                inserted = True
+                break
+            except Exception as e:
+                last_err = e
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+                continue
+        try:
+            cur.close(); conn.close()
+        except Exception:
+            pass
+        if not inserted:
+            print("battle chat send err:", last_err)
+            return jsonify({"ok": False, "msg": str(last_err)})
         return jsonify({"ok": True})
     except Exception as e:
+        print("battle chat send outer err:", e)
         return jsonify({"ok": False, "msg": str(e)})
-
+    
 @app.route("/shop")
 def shop():
     if "uid" not in session: return redirect("/")
