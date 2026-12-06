@@ -701,96 +701,48 @@ def chat_check(uid, text):
     lst.append(now); CHAT_SPAM[uid] = lst
     if len(lst) >= 5: return False, "Спам! Мут 10 мин"
     return True, "ok"
-
-@app.route("/chat")
-def chat_page():
-    if "uid" not in session: return redirect("/")
-    p = get_player(session["uid"])
-    nick = p.get("name","Воин") if isinstance(p, dict) else "Воин"
-    html = f'''
-    <style>
-    .chat-wrap{{max-width:480px;margin:0 auto;min-height:100dvh;background:#0a1e35;padding:10px;box-sizing:border-box;display:flex;flex-direction:column}}
-    .chat-tabs{{display:flex;gap:6px;margin-bottom:8px}}
-    .chat-tab{{flex:1;text-align:center;padding:10px;background:#122c4d;color:#fff;border:2px solid #4a7ba6;border-radius:8px;font-weight:900;cursor:pointer}}
-    .chat-tab.active{{background:#e8c268;color:#000;border-color:#e8c268}}
-    #chatBox{{flex:1;background:#fdf6c8;border:2px solid #8a6a3d;border-radius:10px;padding:10px;overflow-y:auto;min-height:320px;max-height:420px}}
-    .msg{{margin-bottom:8px;background:#fff;padding:6px 8px;border-radius:8px;border:1px solid #e8d6a8}}
-    .msg b{{color:#0a1e35}} .msg small{{color:#888}}
-    </style>
-    <div class="chat-wrap">
-      <div style="background:rgba(8,30,55,.92);border:2px solid #4a7ba6;padding:10px;text-align:center;color:#fff;font-weight:900;border-radius:8px">💬 ЧАТ — {nick}</div>
-      <div class="chat-tabs">
-        <div class="chat-tab active" onclick="setTab('all',this)">🌍 Общий</div>
-        <div class="chat-tab" onclick="setTab('trade',this)">💰 Торговля</div>
-        <div class="chat-tab" onclick="setTab('clan',this)">🛡️ Клан</div>
-      </div>
-      <div id="chatBox">Загрузка...</div>
-      <div style="display:flex;gap:6px;margin-top:8px">
-        <input id="chatInput" placeholder="Написать..." style="flex:1;padding:12px;border-radius:8px;border:2px solid #8a6a3d;background:#fdf6c8">
-        <button onclick="sendChat()" style="padding:12px 16px;background:#e8c268;border:2px solid #5a3e22;border-radius:8px;font-weight:900">➤</button>
-      </div>
-      <a href="/game" style="display:block;text-align:center;color:#fff;margin-top:10px;text-decoration:none;font-weight:bold">← На главную</a>
-    </div>
-    <script>
-    let curTab='all';
-    function setTab(t,el){{curTab=t; document.querySelectorAll('.chat-tab').forEach(x=>x.classList.remove('active')); el.classList.add('active'); loadChat();}}
-    async function loadChat(){{
-      let res = await fetch('/api/chat?tab='+curTab); let data = await res.json();
-      let box = document.getElementById('chatBox');
-      if(!data.length){{ box.innerHTML='<p style="text-align:center;color:#888">Пока пусто. Напиши первым!</p>'; return; }}
-      box.innerHTML = data.map(m=>`<div class="msg"><b>${{m.name}}</b> <small>${{m.time}} • ${{m.lvl}} ур.</small><br>${{m.text}}</div>`).join('');
-      box.scrollTop = box.scrollHeight;
-    }}
-    async function sendChat(){{
-      let inp = document.getElementById('chatInput'); let txt = inp.value.trim(); if(!txt) return;
-      let res = await fetch('/api/chat',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{tab:curTab,text:txt}})}});
-      let d = await res.json();
-      if(!d.ok){{ alert(d.msg); return; }}
-      inp.value=''; loadChat();
-    }}
-    document.getElementById('chatInput').addEventListener('keydown',e=>{{if(e.key==='Enter') sendChat();}});
-    setInterval(loadChat, 3000); loadChat();
-    </script>
-    '''
-    return render_page(html, False)
-
-@app.route("/api/chat", methods=["GET","POST"])
-def api_chat():
-    if "uid" not in session: return jsonify([])
-    if request.method == "GET":
-        tab = request.args.get("tab","all")
-        try:
-            conn=get_db(); cur=conn.cursor()
-            ph = "%s" if DATABASE_URL else "?"
-            if tab == "all":
-                q = f"SELECT c.text, c.created_at, p.name, p.level FROM chat_messages c JOIN players p ON p.id=c.uid ORDER BY c.id DESC LIMIT 50"
-                cur.execute(q)
-            else:
-                q = f"SELECT c.text, c.created_at, p.name, p.level FROM chat_messages c JOIN players p ON p.id=c.uid WHERE c.tab={ph} ORDER BY c.id DESC LIMIT 50"
-                cur.execute(q,(tab,))
-            rows=cur.fetchall(); cur.close(); conn.close()
-            out=[]
-            for row in reversed(rows):
-                txt = row["text"] if isinstance(row,dict) else row[0]
-                tm = str(row["created_at"] if isinstance(row,dict) else row[1])[:16]
-                nm = row["name"] if isinstance(row,dict) else row[2]
-                lvl = row["level"] if isinstance(row,dict) else row[3]
-                out.append({"text":txt,"time":tm,"name":nm,"lvl":lvl})
-            return jsonify(out)
-        except: return jsonify([])
-    data = request.get_json(silent=True) or {}
-    text = str(data.get("text","")).strip()[:200]
-    tab = data.get("tab","all")
-    if not text: return jsonify({"ok":False,"msg":"Пустое сообщение"})
-    ok, msg = chat_check(session["uid"], text)
-    if not ok: return jsonify({"ok":False,"msg":msg})
+@app.route("/battle")
+def battle_page():
+    chat_msgs = []
     try:
-        conn=get_db(); cur=conn.cursor()
-        if DATABASE_URL: cur.execute("INSERT INTO chat_messages (uid, tab, text) VALUES (%s,%s,%s)",(session["uid"],tab,text))
-        else: cur.execute("INSERT INTO chat_messages (uid, tab, text) VALUES (?,?,?)",(session["uid"],tab,text))
+        conn = get_db(); cur = conn.cursor()
+        ph = "%s" if DATABASE_URL else "?"
+        # точь-в-точь как в api_chat, tab='all' - без WHERE
+        cur.execute("SELECT c.text, c.created_at, p.name, p.level FROM chat_messages c JOIN players p ON p.id=c.uid ORDER BY c.id DESC LIMIT 30")
+        rows = cur.fetchall(); cur.close(); conn.close()
+        for row in reversed(rows):
+            txt = row["text"] if isinstance(row, dict) else row[0]
+            tm = str(row["created_at"] if isinstance(row, dict) else row[1])[:16]
+            nm = row["name"] if isinstance(row, dict) else row[2]
+            lvl = row["level"] if isinstance(row, dict) else row[3]
+            chat_msgs.append({"text": txt, "time": tm, "name": nm, "lvl": lvl})
+    except Exception as e:
+        print("battle chat load err:", e)
+        chat_msgs = []
+    return render_template("battle.html", chat_msgs=chat_msgs)
+
+@app.route("/battle/chat_send", methods=["POST"])
+def battle_chat_send():
+    if "uid" not in session:
+        return jsonify({"ok": False, "msg": "нет сессии"})
+    data = request.get_json(silent=True) or {}
+    # поддерживаем и JSON (fetch), и форму
+    text = str(data.get("text") or request.form.get("text") or "").strip()[:200]
+    if not text:
+        return jsonify({"ok": False, "msg": "Пустое сообщение"})
+    ok, msg = chat_check(session["uid"], text)
+    if not ok:
+        return jsonify({"ok": False, "msg": msg})
+    try:
+        conn = get_db(); cur = conn.cursor()
+        if DATABASE_URL:
+            cur.execute("INSERT INTO chat_messages (uid, tab, text) VALUES (%s,%s,%s)", (session["uid"], "all", text))
+        else:
+            cur.execute("INSERT INTO chat_messages (uid, tab, text) VALUES (?,?,?)", (session["uid"], "all", text))
         conn.commit(); cur.close(); conn.close()
-        return jsonify({"ok":True})
-    except Exception as e: return jsonify({"ok":False,"msg":str(e)})
+        return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"ok": False, "msg": str(e)})
 
 @app.route("/shop")
 def shop():
