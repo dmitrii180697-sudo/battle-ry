@@ -147,7 +147,7 @@ async function loadBattleChat(){
     let res = await fetch('/api/chat?tab=all', {credentials:'same-origin'});
     let txt = await res.text();
     if(!box) return;
-    if(txt.trim().startsWith('<')){ box.innerHTML = '<p style="color:#ffcc00">Сервер вернул HTML, а не JSON. Статус: '+res.status+'</p>'; return; }
+    if(txt.trim().startsWith('<')){ box.innerHTML = '<p style="color:#ffcc00;word-break:break-all">HTML 200:<br>'+txt.slice(0,400).replace(/</g,'&lt;')+'</p>'; return; }
     let data = JSON.parse(txt);
     if(!Array.isArray(data) || !data.length){ box.innerHTML='<p style="text-align:center;color:#888">Пока пусто. Напиши первым!</p>'; return; }
     box.innerHTML = data.map(m=>'<div style="margin-bottom:6px"><b style="color:#ffcc00">'+m.name+'</b> <small>'+(m.time||'')+'</small><br>'+m.text+'</div>').join('');
