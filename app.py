@@ -1287,22 +1287,5 @@ def battle_hit():
     res["eq_damage"] = int(st.get("damage", 0))
     return jsonify(res)
 
-# --- ЧАТ ПОВЕРХ БОЯ ---
-CHAT_MESSAGES = []
-
-@app.route('/api/chat')
-def api_chat_get():
-    return jsonify({"messages": CHAT_MESSAGES[-30:]})
-
-@app.route('/api/chat', methods=['POST'])
-def api_chat_post():
-    data = request.get_json(silent=True) or {}
-    text = (data.get('text') or '').strip()[:200]
-    if not text:
-        return jsonify({"ok": False})
-    nick = session.get('nick') or session.get('username') or session.get('name') or 'Гость'
-    CHAT_MESSAGES.append({"nick": nick, "text": text})
-    return jsonify({"ok": True})
-
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)
