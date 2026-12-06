@@ -92,13 +92,10 @@
 
 <script src="/static/game.js"></script>
 <script>
-// ===== ТОЛЬКО МОДАЛКИ - pollRaid тут НЕ должно быть, он в game.js =====
 let pendingPotion = null;
 let grabTimerInt = null;
-
 function showModal(id){ let el=document.getElementById(id); if(el) el.style.display='flex'; }
 function hideModal(id){ let el=document.getElementById(id); if(el) el.style.display='none'; }
-
 function confirmPotion(ok){
   hideModal('modalPotion');
   if(ok && pendingPotion!=null && window.usePotionReal) window.usePotionReal(pendingPotion);
@@ -135,7 +132,7 @@ function closeInfo(){ hideModal('modalInfo'); }
   <div id="battleChatMsgs" style="flex:1; overflow-y:auto; padding:10px; color:#fff; font-size:14px; text-align:left;"></div>
   <form onsubmit="sendBattleChat(event)" style="display:flex; gap:6px; padding:8px; background:#2b1a0e;">
     <input id="battleChatInput" placeholder="Написать..." autocomplete="off" style="flex:1; padding:10px; border-radius:8px; border:1px solid #c89b5e; background:#000; color:#fff;">
-    <button style="background:#ffcc00; border:none; padding:10px 16px; border-radius:8px; font-weight:900;">➤</button>
+    <button type="submit" style="background:#ffcc00; border:none; padding:10px 16px; border-radius:8px; font-weight:900;">➤</button>
   </form>
 </div>
 
@@ -148,7 +145,6 @@ function closeBattleChat(){
   document.getElementById('battleChatOverlay').style.display = 'none';
 }
 document.getElementById('chatOverBtn').onclick = openBattleChat;
-
 function loadBattleChat(){
   fetch('/api/chat?tab=battle').then(r=>r.json()).then(d=>{
     let box = document.getElementById('battleChatMsgs');
@@ -161,12 +157,12 @@ function loadBattleChat(){
 function sendBattleChat(e){
   e.preventDefault();
   let inp = document.getElementById('battleChatInput');
-  if(!inp.value.trim()) return;
+  if(!inp.value.trim()){ alert('пусто'); return; }
   fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tab:'battle',text:inp.value})})
-  .then(r=>r.json()).then(d=>{
-    if(!d.ok){ alert(d.msg); return; }
+  .then(r=>r.text()).then(t=>{
+    alert('Сервер ответил: ' + t);
     inp.value=''; loadBattleChat();
-  });
+  }).catch(err=>{ alert('Ошибка сети: ' + err); });
 }
 setInterval(()=>{ if(document.getElementById('battleChatOverlay').style.display==='flex') loadBattleChat(); },3000);
 </script>
