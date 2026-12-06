@@ -1,9 +1,9 @@
 {
-  "lager": {"name": "🏕️ Лагерь", "desc": "Безопасное место"},
-  "promysel": {"name": "🌲 Промысел", "desc": "Охота на монстров"},
-  "les": {"name": "🌲 Лес", "desc": "Тёмный лес"},
-  "peshera": {"name": "🕳️ Пещера", "desc": "Тёмная пещера"},
-  "zastava": {"name": "🛡️ Застава", "desc": "Граница"},
-  "oboz": {"name": " 🚛 Обоз", "desc": "Торговый обоз"},
-  "hram voina": {"name": "⛪ Храм Войны", "desc": "Святилище воинов"}
+  "lager": {"name": "🏕️ Лагерь", "desc": "Безопасное место", "theme": "lager"},
+  "promysel": {"name": "🌲 Промысел", "desc": "Охота на монстров", "theme": "forest"},
+  "les": {"name": "🌲 Лес", "desc": "Тёмный лес", "theme": "les"},
+  "peshera": {"name": "🕳️ Пещера", "desc": "Тёмная пещера", "theme": "cave"},
+  "zastava": {"name": "🛡️ Застава", "desc": "Граница", "theme": "zastava"},
+  "oboz": {"name": "🚛 Обоз", "desc": "Торговый обоз", "theme": "oboz"},
+  "hram voina": {"name": "⛪ Храм Войны", "desc": "Святилище воинов", "theme": "hram"}
 }
