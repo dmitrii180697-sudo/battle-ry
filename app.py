@@ -483,8 +483,8 @@ def game():
     nick = p.get("name","Воин") if isinstance(p, dict) or hasattr(p,'get') else "Воин"
     current = request.args.get("loc") or session.get("current_loc") or "lager"
     session["current_loc"] = current
-    bg_map = {"lager": "/static/camp.jpg", "zastava": "/static/camp.jpg", "oboz": "/static/camp.jpg"}
-    bg = bg_map.get(current, "/static/camp.jpg")
+    bg_map = {"lager": "/static/img/location/lager.jpg", "zastava": "/static/img/location/zastava.jpg", "oboz": "/static/img/location/oboz.jpg"}
+    bg = bg_map.get(current, "/static/img/location/lager.jpg")
     loc_names = {k: v["name"] for k,v in LOCATIONS.items()}
     loc_title = loc_names.get(current, "🏕️ Лагерь")
     if l >= MAX_LVL:
