@@ -1253,7 +1253,36 @@ def calc_battle_turn(attacker, defender, hit_zone):
 
 @app.route("/battle")
 def battle_page():
-    return render_template("battle.html")
+    # ЧАТ В БОЮ - грузим сообщения сразу с страницей, без fetch
+    chat_msgs = []
+    try:
+        # пробуем тот же способ доступа к БД, что и в api_chat
+        db = get_db()
+        rows = db.execute(
+            "SELECT u.name, u.lvl, c.text, c.time FROM chat_messages c JOIN users u ON u.id=c.user_id WHERE c.tab='all' ORDER BY c.id DESC LIMIT 30"
+        ).fetchall()
+        chat_msgs = list(reversed([{"name": r[0], "lvl": r[1], "text": r[2], "time": r[3]} for r in rows]))
+    except Exception as e:
+        print("battle chat load err:", e)
+        chat_msgs = []
+    return render_template("battle.html", chat_msgs=chat_msgs)
+
+@app.route("/battle/chat_send", methods=["POST"])
+def battle_chat_send():
+    if "uid" not in session:
+        return redirect("/battle")
+    text = (request.form.get("text") or "").strip()[:500]
+    if text:
+        try:
+            db = get_db()
+            db.execute(
+                "INSERT INTO chat_messages (user_id, tab, text, time) VALUES (?,?,?,?)",
+                (session["uid"], "all", text, datetime.now().strftime("%H:%M"))
+            )
+            db.commit()
+        except Exception as e:
+            print("battle chat send err:", e)
+    return redirect("/battle")
 
 @app.route("/api/battle_hit", methods=["POST"])
 def battle_hit():

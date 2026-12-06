@@ -21,6 +21,9 @@
   .hit-btn:disabled{opacity:.5;cursor:not-allowed}
   .hit-btn.cooldown{opacity:.6;filter:grayscale(.3)}
   .btn-row{display:flex;gap:8px}
+  @keyframes attackLeft { 0%{transform:translateX(0)} 50%{transform:translateX(24px) scale(1.03)} 100%{transform:translateX(0)} }
+  @keyframes shakeRight { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-7px)} 40%{transform:translateX(7px)} 60%{transform:translateX(-4px)} }
+  @keyframes shakeScreen { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-8px)} 40%{transform:translateX(8px)} 60%{transform:translateX(-5px)} 80%{transform:translateX(5px)} }
   .potions-bar{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;background:#2b1a0e;padding:6px;border:2px solid #5a3e22;border-radius:8px;margin-top:10px}
   .potion-slot{background:linear-gradient(#4a3525,#2b1a0e);border:1px solid #8a6a3d;border-radius:4px;height:36px;display:flex;align-items:center;justify-content:center;color:#ffb84d;font-weight:bold;font-size:12px;cursor:pointer}
   .scroll-slot{background:linear-gradient(#2b2a4a,#1a1a2b);border:1px solid #7a7ab8;border-radius:4px;height:36px;display:flex;align-items:center;justify-content:center;color:#b8b8ff;font-weight:bold;font-size:12px;cursor:pointer}
@@ -117,7 +120,7 @@ function showInfo(text){ let el=document.getElementById('infoText'); if(el) el.t
 function closeInfo(){ hideModal('modalInfo'); }
 </script>
 
-<!-- ЧАТ ПОВЕРХ БОЯ - ОДИН РАЗ -->
+<!-- ЧАТ ПОВЕРХ БОЯ - РЕНДЕР НА СЕРВЕРЕ, БЕЗ FETCH, БЕЗ IFRAME -->
 <button id="chatOverBtn" style="position:fixed; bottom:85px; right:12px; z-index:9998; background:#ffcc00; border:2px solid #000; padding:8px 14px; border-radius:10px; font-weight:900; color:#000; cursor:pointer; box-shadow:0 4px 10px rgba(0,0,0,.8);">💬 Чат • Бой идёт</button>
 
 <div id="battleChatOverlay" style="display:none; position:fixed; left:0; right:0; bottom:0; top:70px; z-index:11000; background:#1a0e0a; border-top:3px solid #c89b5e; flex-direction:column;">
@@ -125,9 +128,17 @@ function closeInfo(){ hideModal('modalInfo'); }
     <b>💬 Чат • Бой идёт</b>
     <button onclick="closeBattleChat()" style="background:#c92a2a; color:#fff; border:none; padding:8px 12px; border-radius:8px; font-weight:900; cursor:pointer;">В бой ✕</button>
   </div>
-  <div id="battleChatMsgs" style="flex:1; overflow-y:auto; padding:10px; color:#fff; font-size:14px; text-align:left;">Загрузка...</div>
-  <form onsubmit="return sendBattleChat(event)" style="display:flex; gap:6px; padding:8px; background:#2b1a0e;">
-    <input id="battleChatInput" placeholder="Написать..." autocomplete="off" style="flex:1; padding:10px; border-radius:8px; border:1px solid #c89b5e; background:#000; color:#fff;">
+  <div id="battleChatMsgs" style="flex:1; overflow-y:auto; padding:10px; color:#fff; font-size:14px; text-align:left;">
+    {% if chat_msgs %}
+      {% for m in chat_msgs %}
+      <div style="margin-bottom:6px"><b style="color:#ffcc00">{{ m.name }}</b> <small>{{ m.time or '' }}</small><br>{{ m.text }}</div>
+      {% endfor %}
+    {% else %}
+      <p style="text-align:center;color:#888">Пока пусто. Напиши первым!</p>
+    {% endif %}
+  </div>
+  <form method="POST" action="/battle/chat_send" style="display:flex; gap:6px; padding:8px; background:#2b1a0e;">
+    <input name="text" placeholder="Написать..." autocomplete="off" style="flex:1; padding:10px; border-radius:8px; border:1px solid #c89b5e; background:#000; color:#fff;">
     <button type="submit" style="background:#ffcc00; border:none; padding:10px 16px; border-radius:8px; font-weight:900;">➤</button>
   </form>
 </div>
@@ -135,39 +146,13 @@ function closeInfo(){ hideModal('modalInfo'); }
 <script>
 function openBattleChat(){
   document.getElementById('battleChatOverlay').style.display = 'flex';
-  loadBattleChat();
+  var b = document.getElementById('battleChatMsgs');
+  if(b) b.scrollTop = b.scrollHeight;
 }
 function closeBattleChat(){
   document.getElementById('battleChatOverlay').style.display = 'none';
 }
 document.getElementById('chatOverBtn').onclick = openBattleChat;
-async function loadBattleChat(){
-  let box = document.getElementById('battleChatMsgs');
-  try{
-    let res = await fetch('/api/chat?tab=all', {credentials:'same-origin'});
-    let txt = await res.text();
-    if(!box) return;
-    if(txt.trim().startsWith('<')){ box.innerHTML = '<p style="color:#ffcc00;word-break:break-all">HTML 200:<br>'+txt.slice(0,400).replace(/</g,'&lt;')+'</p>'; return; }
-    let data = JSON.parse(txt);
-    if(!Array.isArray(data) || !data.length){ box.innerHTML='<p style="text-align:center;color:#888">Пока пусто. Напиши первым!</p>'; return; }
-    box.innerHTML = data.map(m=>'<div style="margin-bottom:6px"><b style="color:#ffcc00">'+m.name+'</b> <small>'+(m.time||'')+'</small><br>'+m.text+'</div>').join('');
-    box.scrollTop = box.scrollHeight;
-  }catch(e){ if(box) box.innerHTML = '<p style="color:red">Ошибка: '+e+'</p>'; }
-}
-async function sendBattleChat(e){
-  e.preventDefault(); e.stopPropagation();
-  let inp = document.getElementById('battleChatInput');
-  let text = inp.value.trim();
-  if(!text) return false;
-  try{
-    let res = await fetch('/api/chat',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({tab:'all', text:text})});
-    let d = await res.json();
-    if(d && d.ok){ inp.value=''; loadBattleChat(); }
-    else alert('Сервер: '+(d && d.msg ? d.msg : 'ошибка'));
-  }catch(err){ alert('Сеть: '+err); }
-  return false;
-}
-setInterval(()=>{ var o=document.getElementById('battleChatOverlay'); if(o && o.style.display==='flex') loadBattleChat(); },3000);
 </script>
 </body>
 </html>
