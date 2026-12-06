@@ -130,7 +130,7 @@ function closeInfo(){ hideModal('modalInfo'); }
     <button onclick="closeBattleChat()" style="background:#c92a2a; color:#fff; border:none; padding:8px 12px; border-radius:8px; font-weight:900; cursor:pointer;">В бой ✕</button>
   </div>
   <div id="battleChatMsgs" style="flex:1; overflow-y:auto; padding:10px; color:#fff; font-size:14px; text-align:left;"></div>
-  <form onsubmit="sendBattleChat(event)" style="display:flex; gap:6px; padding:8px; background:#2b1a0e;">
+  <form onsubmit="return sendBattleChat(event)" style="display:flex; gap:6px; padding:8px; background:#2b1a0e;">
     <input id="battleChatInput" placeholder="Написать..." autocomplete="off" style="flex:1; padding:10px; border-radius:8px; border:1px solid #c89b5e; background:#000; color:#fff;">
     <button type="submit" style="background:#ffcc00; border:none; padding:10px 16px; border-radius:8px; font-weight:900;">➤</button>
   </form>
@@ -149,20 +149,30 @@ function loadBattleChat(){
   fetch('/api/chat?tab=battle').then(r=>r.json()).then(d=>{
     let box = document.getElementById('battleChatMsgs');
     if(!box) return;
-    if(!d.length){ box.innerHTML='<p style="text-align:center;color:#888">Пока пусто. Напиши первым!</p>'; return; }
-    box.innerHTML = d.map(m=>`<div style="margin-bottom:6px"><b style="color:#ffcc00">${m.name}</b> <small>${m.time}</small><br>${m.text}</div>`).join('');
+    if(!Array.isArray(d) || !d.length){ box.innerHTML='<p style="text-align:center;color:#888">Пока пусто. Напиши первым!</p>'; return; }
+    box.innerHTML = d.map(m=>`<div style="margin-bottom:6px"><b style="color:#ffcc00">${m.name}</b> <small>${m.time || ''}</small><br>${m.text}</div>`).join('');
     box.scrollTop = box.scrollHeight;
   }).catch(()=>{});
 }
 function sendBattleChat(e){
   e.preventDefault();
-  let inp = document.getElementById('battleChatInput');
-  if(!inp.value.trim()){ alert('пусто'); return; }
-  fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tab:'battle',text:inp.value})})
-  .then(r=>r.text()).then(t=>{
-    alert('Сервер ответил: ' + t);
-    inp.value=''; loadBattleChat();
-  }).catch(err=>{ alert('Ошибка сети: ' + err); });
+  e.stopPropagation();
+  let inp = e.target.querySelector('input');
+  if(!inp) inp = document.getElementById('battleChatInput');
+  let text = inp.value.trim();
+  if(!text) return false;
+  fetch('/api/chat',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({tab:'battle', text:text})
+  })
+  .then(r=>r.json())
+  .then(d=>{
+    if(d && d.ok){ inp.value=''; loadBattleChat(); }
+    else alert(d && d.msg ? d.msg : 'ошибка чата');
+  })
+  .catch(err=>{ alert('Ошибка сети: ' + err); });
+  return false;
 }
 setInterval(()=>{ if(document.getElementById('battleChatOverlay').style.display==='flex') loadBattleChat(); },3000);
 </script>
