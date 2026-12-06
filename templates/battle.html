@@ -145,33 +145,29 @@ function closeBattleChat(){
   document.getElementById('battleChatOverlay').style.display = 'none';
 }
 document.getElementById('chatOverBtn').onclick = openBattleChat;
-function loadBattleChat(){
-  fetch('/api/chat?tab=all').then(r=>r.json()).then(d=>{
+async function loadBattleChat(){
+  try{
+    let res = await fetch('/api/chat?tab=all');
+    let data = await res.json();
     let box = document.getElementById('battleChatMsgs');
     if(!box) return;
-    if(!Array.isArray(d) || !d.length){ box.innerHTML='<p style="text-align:center;color:#888">Пока пусто. Напиши первым!</p>'; return; }
-    box.innerHTML = d.map(m=>`<div style="margin-bottom:6px"><b style="color:#ffcc00">${m.name}</b> <small>${m.time || ''}</small><br>${m.text}</div>`).join('');
+    if(!Array.isArray(data) || !data.length){ box.innerHTML='<p style="text-align:center;color:#888">Пока пусто. Напиши первым!</p>'; return; }
+    box.innerHTML = data.map(m=>`<div style="margin-bottom:6px"><b style="color:#ffcc00">${m.name}</b> <small>${m.time || ''}</small><br>${m.text}</div>`).join('');
     box.scrollTop = box.scrollHeight;
-  }).catch(()=>{});
+  }catch(e){ alert('Чат бой, ошибка загрузки: '+e); }
 }
-function sendBattleChat(e){
+async function sendBattleChat(e){
   e.preventDefault();
   e.stopPropagation();
-  let inp = e.target.querySelector('input');
-  if(!inp) inp = document.getElementById('battleChatInput');
+  let inp = document.getElementById('battleChatInput');
   let text = inp.value.trim();
   if(!text) return false;
-  fetch('/api/chat',{
-    method:'POST',
-    headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({tab:'all', text:text})
-  })
-  .then(r=>r.json())
-  .then(d=>{
+  try{
+    let res = await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tab:'all', text:text})});
+    let d = await res.json();
     if(d && d.ok){ inp.value=''; loadBattleChat(); }
-    else alert(d && d.msg ? d.msg : 'ошибка чата');
-  })
-  .catch(err=>{ alert('Ошибка сети: ' + err); });
+    else alert('Чат бой, сервер: '+(d && d.msg ? d.msg : 'ошибка чата'));
+  }catch(err){ alert('Чат бой, сеть: '+err); }
   return false;
 }
 setInterval(()=>{ if(document.getElementById('battleChatOverlay').style.display==='flex') loadBattleChat(); },3000);
