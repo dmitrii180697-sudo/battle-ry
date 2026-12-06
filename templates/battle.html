@@ -146,7 +146,7 @@ function closeBattleChat(){
 }
 document.getElementById('chatOverBtn').onclick = openBattleChat;
 function loadBattleChat(){
-  fetch('/api/chat?tab=battle').then(r=>r.json()).then(d=>{
+  fetch('/api/chat?tab=all').then(r=>r.json()).then(d=>{
     let box = document.getElementById('battleChatMsgs');
     if(!box) return;
     if(!Array.isArray(d) || !d.length){ box.innerHTML='<p style="text-align:center;color:#888">Пока пусто. Напиши первым!</p>'; return; }
@@ -164,7 +164,7 @@ function sendBattleChat(e){
   fetch('/api/chat',{
     method:'POST',
     headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({tab:'battle', text:text})
+    body: JSON.stringify({tab:'all', text:text})
   })
   .then(r=>r.json())
   .then(d=>{
