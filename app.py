@@ -761,8 +761,14 @@ def api_chat():
         tab = request.args.get("tab","all")
         try:
             conn=get_db(); cur=conn.cursor()
-            q = "SELECT c.text, c.created_at, p.name, p.level FROM chat_messages c JOIN players p ON p.id=c.uid WHERE c.tab=%s ORDER BY c.id DESC LIMIT 50" if DATABASE_URL else "SELECT c.text, c.created_at, p.name, p.level FROM chat_messages c JOIN players p ON p.id=c.uid WHERE c.tab=? ORDER BY c.id DESC LIMIT 50"
-            cur.execute(q,(tab,)); rows=cur.fetchall(); cur.close(); conn.close()
+            ph = "%s" if DATABASE_URL else "?"
+            if tab == "all":
+                q = f"SELECT c.text, c.created_at, p.name, p.level FROM chat_messages c JOIN players p ON p.id=c.uid ORDER BY c.id DESC LIMIT 50"
+                cur.execute(q)
+            else:
+                q = f"SELECT c.text, c.created_at, p.name, p.level FROM chat_messages c JOIN players p ON p.id=c.uid WHERE c.tab={ph} ORDER BY c.id DESC LIMIT 50"
+                cur.execute(q,(tab,))
+            rows=cur.fetchall(); cur.close(); conn.close()
             out=[]
             for row in reversed(rows):
                 txt = row["text"] if isinstance(row,dict) else row[0]
