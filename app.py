@@ -858,6 +858,7 @@ def shop_cat(cat):
     names={"weapon":"🗡️ Оружие","armor":"🛡️ Броня","potion":"🧪 Зелья и Свитки","amulet":"🔮 Амулеты","misc":"📦 Разное","auction":"🏆 Аукцион","sell":"💰 Продать","chars":"🧝 Персонажи"}
     title=names.get(cat,"Магазин")
     sort = request.args.get("sort","none")
+    style_filter = request.args.get("style","all")
     cur_loc = session.get("current_loc","lager")
     shop_data = load_json("shop")
     items = shop_data.get(cat, [])
@@ -865,6 +866,7 @@ def shop_cat(cat):
     for it in items:
         loc = it.get("location")
         if loc and loc != cur_loc: continue
+        if style_filter != "all" and it.get("style") != style_filter: continue
         filtered.append(it)
     items = filtered
     if sort == "damage": items = sorted(items, key=lambda x: -int(x.get("damage",0)))
@@ -876,13 +878,11 @@ def shop_cat(cat):
     else:
         cards = '<div class="shop-list">'
         for it in items:
-            # --- Цена: показываем ВСЕ валюты ---
             price_parts = []
             if it.get("gold"): price_parts.append(f'{it["gold"]} 🪙')
             if it.get("silver"): price_parts.append(f'{it["silver"]} ⚪')
             if it.get("rubin"): price_parts.append(f'{it["rubin"]} 💎')
             price = " ".join(price_parts) if price_parts else "Бесплатно"
-
             import json as _json
             item_json = _json.dumps(it, ensure_ascii=False).replace('"','&quot;')
             hp = it.get("health", it.get("hp", 0))
@@ -893,8 +893,6 @@ def shop_cat(cat):
             dodge = it.get("dodge", 0)
             armor = it.get("armor", 0)
             weight = it.get("weight", 20)
-
-            # --- Статы: только != 0 ---
             stats_parts = []
             if hp: stats_parts.append(f"❤️{hp}")
             if dmg: stats_parts.append(f"⚔️{dmg}")
@@ -904,14 +902,10 @@ def shop_cat(cat):
             if dodge: stats_parts.append(f"💨{dodge}")
             if armor: stats_parts.append(f"🛡️{armor}")
             stats = " ".join(stats_parts) if stats_parts else "—"
-
             style_badge = f'<span style="display:inline-block;padding:2px 8px;border-radius:10px;background:#b58d3d;color:#1a1206;font-size:11px;font-weight:bold">Стиль: {it.get("style")}</span>' if it.get("style") else ""
             icon_html = f'<img src="/static/{it["image"]}" style="width:52px;height:52px;object-fit:cover;border-radius:8px">' if it.get("image") else it.get("icon","🗡️")
-
-            # --- Блок по уровню ---
             lvl = int(it.get("level", 1) or 1)
             locked = lvl > int(l or 1)
-
             if locked:
                 buy_btn = f'<button disabled style="padding:8px 14px;border-radius:8px;background:#555;color:#ccc;font-weight:900;opacity:.7">Нужен {lvl} ур.</button>'
             else:
@@ -919,8 +913,6 @@ def shop_cat(cat):
                 <form method="POST" action="/shop/buy/{cat}/{it.get("id")}" style="margin:6px 0 0" onclick="event.stopPropagation()">
                   <button style="background:#ff9c00;color:#fff;font-weight:900;padding:8px 16px;border-radius:8px;border:2px solid #000;cursor:pointer">Купить</button>
                 </form>'''
-
-            # --- Зелья = shopminiblock, остальное = shopblock ---
             if cat == "potion":
                 cards += f'''
                 <div class="shopminiblock" onclick="openItemModal(JSON.parse(this.getAttribute('data-item')))" data-item="{item_json}">
@@ -940,12 +932,31 @@ def shop_cat(cat):
                   </div>
                 </div>'''
         cards += '</div>'
+    # --- Кнопки стилей ---
+    all_styles = []
+    for it in shop_data.get(cat, []):
+        if it.get("location") and it.get("location") != cur_loc: continue
+        st = it.get("style")
+        if st and st not in all_styles:
+            all_styles.append(st)
+    order = ["Урон","Броня","Уворот","Элита"]
+    all_styles = sorted(all_styles, key=lambda x: order.index(x) if x in order else 99)
+    style_icons = {"Урон":"⚔️","Броня":"🛡️","Уворот":"💨","Элита":"⭐"}
+    style_html = ""
+    if all_styles:
+        style_html = f'''<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:10px 0">
+          <a href="/shop/{cat}?sort={sort}&style=all" style="padding:7px 12px;background:{'#b58d3d' if style_filter=='all' else '#5a3e22'};color:#fff;border-radius:20px;text-decoration:none;font-size:13px;font-weight:bold">Все</a>'''
+        for st in all_styles:
+            icon = style_icons.get(st,"")
+            active = '#b58d3d' if style_filter==st else '#5a3e22'
+            style_html += f'''<a href="/shop/{cat}?sort={sort}&style={st}" style="padding:7px 12px;background:{active};color:#fff;border-radius:20px;text-decoration:none;font-size:13px;font-weight:bold">{icon} {st}</a>'''
+        style_html += '</div>'
     sorts_html = f'''<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:10px 0">
-      <a href="/shop/{cat}?sort=none" style="padding:7px 10px;background:{'#ff9c00' if sort=='none' else '#5a3e22'};color:#fff;border-radius:8px;text-decoration:none;font-size:13px">Нет</a>
-      <a href="/shop/{cat}?sort=damage" style="padding:7px 10px;background:{'#ff9c00' if sort=='damage' else '#5a3e22'};color:#fff;border-radius:8px;text-decoration:none;font-size:13px">⚔️ Урон</a>
-      <a href="/shop/{cat}?sort=dodge" style="padding:7px 10px;background:{'#ff9c00' if sort=='dodge' else '#5a3e22'};color:#fff;border-radius:8px;text-decoration:none;font-size:13px">💨 Уворот</a>
-      <a href="/shop/{cat}?sort=armor" style="padding:7px 10px;background:{'#ff9c00' if sort=='armor' else '#5a3e22'};color:#fff;border-radius:8px;text-decoration:none;font-size:13px">🛡️ Броня</a>
-      <a href="/shop/{cat}?sort=price" style="padding:7px 10px;background:{'#ff9c00' if sort=='price' else '#5a3e22'};color:#fff;border-radius:8px;text-decoration:none;font-size:13px">🪙 Цена</a>
+      <a href="/shop/{cat}?sort=none&style={style_filter}" style="padding:7px 10px;background:{'#ff9c00' if sort=='none' else '#5a3e22'};color:#fff;border-radius:8px;text-decoration:none;font-size:13px">Нет</a>
+      <a href="/shop/{cat}?sort=damage&style={style_filter}" style="padding:7px 10px;background:{'#ff9c00' if sort=='damage' else '#5a3e22'};color:#fff;border-radius:8px;text-decoration:none;font-size:13px">⚔️ Урон</a>
+      <a href="/shop/{cat}?sort=dodge&style={style_filter}" style="padding:7px 10px;background:{'#ff9c00' if sort=='dodge' else '#5a3e22'};color:#fff;border-radius:8px;text-decoration:none;font-size:13px">💨 Уворот</a>
+      <a href="/shop/{cat}?sort=armor&style={style_filter}" style="padding:7px 10px;background:{'#ff9c00' if sort=='armor' else '#5a3e22'};color:#fff;border-radius:8px;text-decoration:none;font-size:13px">🛡️ Броня</a>
+      <a href="/shop/{cat}?sort=price&style={style_filter}" style="padding:7px 10px;background:{'#ff9c00' if sort=='price' else '#5a3e22'};color:#fff;border-radius:8px;text-decoration:none;font-size:13px">🪙 Цена</a>
     </div>'''
     msg = request.args.get("msg","")
     msg_html = f'<p style="color:green;font-weight:bold">{msg}</p>' if msg else ""
@@ -958,7 +969,7 @@ def shop_cat(cat):
     .shop-list{max-width:480px;margin:0 auto}
     </style>
     '''
-    return render_page(f'{css}<div class="wrap" style="padding:15px;text-align:center"><h2>{title}</h2><p style="font-size:13px;color:#666">📍 {loc_name} — только товар этой локации &nbsp; 💎 {r} 🪙 {g} ⚪ {s}</p>{msg_html}{sorts_html}{cards}<a href="/shop" class="btn-orange">← К магазину</a></div>', True)
+    return render_page(f'{css}<div class="wrap" style="padding:15px;text-align:center"><h2>{title}</h2><p style="font-size:13px;color:#666">📍 {loc_name} — только товар этой локации &nbsp; 💎 {r} 🪙 {g} ⚪ {s}</p>{msg_html}{style_html}{sorts_html}{cards}<a href="/shop" class="btn-orange">← К магазину</a></div>', True)
 
 @app.route("/shop/buy/<cat>/<item_id>", methods=["POST"])
 def shop_buy(cat, item_id):
