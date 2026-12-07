@@ -17,6 +17,29 @@ XP_TABLE = [0, 0, 100, 300, 700, 1400, 2600, 4600, 7900, 13300, 22100, 36400, 59
 MAX_LVL = 21
 ADMIN_LOGIN = "admin"
 
+# --- КОСМЕТИКА / ПРЕМИУМ - ВСТАВИТЬ СЮДА ---
+# ВРЕМЕННО: пока без БД, для теста. Потом заменим на таблицу.
+# user_id -> { kind: { code, expires_at } }
+# expires_at = 0 -> навсегда, иначе unix-время
+TEMP_COSMETICS = {
+    1: {"premium": {"code": "premium", "expires_at": int(time.time()) + 3600}},
+}
+
+@app.route('/cosmetics_map')
+def cosmetics_map():
+    ids = request.args.get('ids', '')
+    out = {}
+    for raw in ids.split(','):
+        raw = raw.strip()
+        if not raw.isdigit():
+            continue
+        uid = int(raw)
+        if uid in TEMP_COSMETICS:
+            out[str(uid)] = TEMP_COSMETICS[uid]
+    # Главное: отдаём серверное время
+    return {"users": out, "now": time.time()}
+# --- КОНЕЦ ВСТАВКИ ---
+
 # ===== ADMIN BLUEPRINT - НЕ ЛОМАЕТ ИГРУ ЕСЛИ ПАПКИ НЕТ =====
 try:
     from admin import admin_bp

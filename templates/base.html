@@ -19,10 +19,36 @@ body { color: #fceabb; font-family: Georgia, serif; }
   background-position: center;
   background-repeat: no-repeat;
 }
+/* Премиум - золотая рамка, когда активен */
+body.is-premium .panel { box-shadow: 0 0 0 2px #ffd700, 0 0 24px rgba(255,215,0,.45); border-radius: 10px; }
+.premium-badge { display: none; color: #ffd700; font-size: 12px; font-weight: 700; text-align: center; }
+body.is-premium .premium-badge { display: block; }
 </style>
 </head>
 <body>
   <div class="world-bg"></div>
+  <div class="premium-badge">★ PREMIUM ★</div>
 {% block content %}{% endblock %}
+
+<!-- 1. Подключаем наш модуль - один раз на весь сайт -->
+<script src="/static/js/cosmetics.js"></script>
+<script>
+(function(){
+  // id текущего игрока - Flask подставит сюда
+  var MY_ID = {{ session.get('user_id', 0) }};
+  if(!MY_ID) return;
+
+  function refreshPremium(){
+    var on = window.BrCosmeticUi && BrCosmeticUi.isActive('premium', MY_ID, 'premium');
+    document.body.classList.toggle('is-premium', !!on);
+  }
+
+  // 2. Когда премиум истечёт - таймер сам вызовет onChange и перерисует
+  if(window.BrCosmeticUi){
+    BrCosmeticUi.onChange(refreshPremium);
+    refreshPremium();
+  }
+})();
+</script>
 </body>
 </html>
