@@ -854,6 +854,7 @@ def shop():
 @app.route("/shop/<cat>")
 def shop_cat(cat):
     if "uid" not in session: return redirect("/")
+    p = get_player(session["uid"]); l, h, r, g, s = vals(p)
     names={"weapon":"🗡️ Оружие","armor":"🛡️ Броня","potion":"🧪 Зелья и Свитки","amulet":"🔮 Амулеты","misc":"📦 Разное","auction":"🏆 Аукцион","sell":"💰 Продать","chars":"🧝 Персонажи"}
     title=names.get(cat,"Магазин")
     sort = request.args.get("sort","none")
@@ -869,16 +870,19 @@ def shop_cat(cat):
     if sort == "damage": items = sorted(items, key=lambda x: -int(x.get("damage",0)))
     elif sort == "armor": items = sorted(items, key=lambda x: -int(x.get("armor",0)))
     elif sort == "dodge": items = sorted(items, key=lambda x: -int(x.get("dodge",0)))
-    elif sort == "price": items = sorted(items, key=lambda x: int(x.get("gold",0))*100 + int(x.get("silver",0)))
+    elif sort == "price": items = sorted(items, key=lambda x: int(x.get("gold",0))*100 + int(x.get("silver",0)) + int(x.get("rubin",0))*10000)
     if not items:
         cards = '<div style="background:#fdf6c8;border:2px solid #8a6a3d;border-radius:10px;padding:20px">В этой локации пока нет товаров этой категории.<br>Сходи в другую локацию или добавь товар в shop.json с location = '+cur_loc+'</div>'
     else:
         cards = '<div class="shop-list">'
         for it in items:
-            price = ""
-            if it.get("gold"): price = f'{it["gold"]} 🟡'
-            if it.get("silver"): price = f'{it["silver"]} ⚪'
-            if it.get("rubin"): price = f'{it["rubin"]} 🔴'
+            # --- Цена: показываем ВСЕ валюты ---
+            price_parts = []
+            if it.get("gold"): price_parts.append(f'{it["gold"]} 🪙')
+            if it.get("silver"): price_parts.append(f'{it["silver"]} ⚪')
+            if it.get("rubin"): price_parts.append(f'{it["rubin"]} 💎')
+            price = " ".join(price_parts) if price_parts else "Бесплатно"
+
             import json as _json
             item_json = _json.dumps(it, ensure_ascii=False).replace('"','&quot;')
             hp = it.get("health", it.get("hp", 0))
@@ -889,20 +893,51 @@ def shop_cat(cat):
             dodge = it.get("dodge", 0)
             armor = it.get("armor", 0)
             weight = it.get("weight", 20)
-            stats = f"❤️{hp} ⚔️{dmg} 🎯{acc} 🟢{stun}"
-            if block: stats += f" 🛡️{block}"
-            if dodge: stats += f" 💨{dodge}"
-            if armor: stats += f" 🛡️{armor}"
+
+            # --- Статы: только != 0 ---
+            stats_parts = []
+            if hp: stats_parts.append(f"❤️{hp}")
+            if dmg: stats_parts.append(f"⚔️{dmg}")
+            if acc: stats_parts.append(f"🎯{acc}")
+            if stun: stats_parts.append(f"💫{stun}")
+            if block: stats_parts.append(f"🧱{block}")
+            if dodge: stats_parts.append(f"💨{dodge}")
+            if armor: stats_parts.append(f"🛡️{armor}")
+            stats = " ".join(stats_parts) if stats_parts else "—"
+
+            style_badge = f'<span style="display:inline-block;padding:2px 8px;border-radius:10px;background:#b58d3d;color:#1a1206;font-size:11px;font-weight:bold">Стиль: {it.get("style")}</span>' if it.get("style") else ""
             icon_html = f'<img src="/static/{it["image"]}" style="width:52px;height:52px;object-fit:cover;border-radius:8px">' if it.get("image") else it.get("icon","🗡️")
-            cards += f'''
-                <div class="shop-card" onclick="openItemModal(JSON.parse(this.getAttribute('data-item')))" data-item="{item_json}">
-                  <div class="shop-icon">{icon_html}</div>
-                  <div class="shop-main">
-                    <div class="shop-top"><span class="shop-name">{it.get("name","товар")}</span><span class="shop-lvl">⭐ {it.get("level","?")}</span></div>
-                    <div class="shop-weight">{weight}</div>
-                    <div class="shop-stats">{stats}</div>
+
+            # --- Блок по уровню ---
+            lvl = int(it.get("level", 1) or 1)
+            locked = lvl > int(l or 1)
+
+            if locked:
+                buy_btn = f'<button disabled style="padding:8px 14px;border-radius:8px;background:#555;color:#ccc;font-weight:900;opacity:.7">Нужен {lvl} ур.</button>'
+            else:
+                buy_btn = f'''
+                <form method="POST" action="/shop/buy/{cat}/{it.get("id")}" style="margin:6px 0 0" onclick="event.stopPropagation()">
+                  <button style="background:#ff9c00;color:#fff;font-weight:900;padding:8px 16px;border-radius:8px;border:2px solid #000;cursor:pointer">Купить</button>
+                </form>'''
+
+            # --- Зелья = shopminiblock, остальное = shopblock ---
+            if cat == "potion":
+                cards += f'''
+                <div class="shopminiblock" onclick="openItemModal(JSON.parse(this.getAttribute('data-item')))" data-item="{item_json}">
+                  <span style="display:flex;align-items:center;gap:8px">{icon_html} <b>{it.get("name","товар")}</b> <span style="font-size:12px;opacity:.8">{it.get("desc","")}</span></span>
+                  <span style="display:flex;align-items:center;gap:8px;white-space:nowrap"><b style="color:#ffd700">{price}</b> {buy_btn}</span>
+                </div>'''
+            else:
+                cards += f'''
+                <div class="shopblock" onclick="openItemModal(JSON.parse(this.getAttribute('data-item')))" data-item="{item_json}">
+                  <div style="font-size:36px;min-width:52px;text-align:center">{icon_html}</div>
+                  <div style="flex:1;text-align:left;min-width:0">
+                    <div><b>{it.get("name","товар")}</b> <span>⭐ {it.get("level","?")}</span> {style_badge}</div>
+                    <div style="font-size:13px;opacity:.85">{it.get("desc","")}</div>
+                    <div style="font-size:12px;margin:4px 0">{stats} &nbsp; ⚖️ {weight}</div>
+                    <div style="font-weight:bold;color:#ffd700">{price}</div>
+                    {buy_btn}
                   </div>
-                  <div class="shop-price">{price or "Бесплатно"}</div>
                 </div>'''
         cards += '</div>'
     sorts_html = f'''<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:10px 0">
@@ -915,7 +950,15 @@ def shop_cat(cat):
     msg = request.args.get("msg","")
     msg_html = f'<p style="color:green;font-weight:bold">{msg}</p>' if msg else ""
     loc_name = LOCATIONS.get(cur_loc,{}).get("name",cur_loc)
-    return render_page(f'<div class="wrap" style="padding:15px;text-align:center"><h2>{title}</h2><p style="font-size:13px;color:#666">📍 {loc_name} — только товар этой локации</p>{msg_html}{sorts_html}{cards}<a href="/shop" class="btn-orange">← К магазину</a></div>', True)
+    css = '''
+    <style>
+    .shopblock{display:flex;gap:12px;align-items:flex-start;background:linear-gradient(180deg,#16263e,#0b1424);border:2px solid #5a6778;box-shadow:inset 0 0 0 1.5px #b58d3d;border-radius:10px;padding:12px;margin-bottom:8px;color:#fceabb}
+    .shopblock:hover{filter:brightness(1.15)}
+    .shopminiblock{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#0b1424;border:1px solid #5a6778;border-radius:8px;padding:8px 10px;margin-bottom:6px;color:#fceabb}
+    .shop-list{max-width:480px;margin:0 auto}
+    </style>
+    '''
+    return render_page(f'{css}<div class="wrap" style="padding:15px;text-align:center"><h2>{title}</h2><p style="font-size:13px;color:#666">📍 {loc_name} — только товар этой локации &nbsp; 💎 {r} 🪙 {g} ⚪ {s}</p>{msg_html}{sorts_html}{cards}<a href="/shop" class="btn-orange">← К магазину</a></div>', True)
 
 @app.route("/shop/buy/<cat>/<item_id>", methods=["POST"])
 def shop_buy(cat, item_id):
@@ -928,6 +971,10 @@ def shop_buy(cat, item_id):
     if item.get("location") and item.get("location") != cur_loc:
         return redirect(f"/shop/{cat}?msg=Этот товар не продается в этой локации!")
     p = get_player(session["uid"]); l, h, r, g, s = vals(p)
+    # Проверка уровня
+    lvl = int(item.get("level", 1) or 1)
+    if int(l or 1) < lvl:
+        return redirect(f"/shop/{cat}?msg=Нужен {lvl} уровень!")
     need_g = int(item.get("gold") or 0); need_s = int(item.get("silver") or 0); need_r = int(item.get("rubin") or 0)
     if g < need_g or s < need_s or r < need_r:
         return redirect(f"/shop/{cat}?msg=Не хватает денег!")
