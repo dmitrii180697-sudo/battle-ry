@@ -503,7 +503,7 @@ shop    <a href="/" class="sheet-item">🛒 Магазин</a>
     <a href="/top" class="sheet-item">🏆 Топ</a>
     <a href="/quests" class="sheet-item">📜 Задания</a>
     <a href="/online" class="sheet-item">🟢 Онлайн</a>
-    <a href="/hero" class="sheet-item">👤 Персонаж</a>
+    <a href="/premium" class="sheet-item">👑 Премиум</a>
   </div>
   <button onclick="closeMenu()" style="width:100%;margin-top:12px;padding:10px;background:#5a3e22;color:#e8d6a8;border:0;border-radius:8px;font-weight:bold">Закрыть</button>
 </div>
