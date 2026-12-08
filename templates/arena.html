@@ -93,14 +93,23 @@
         text-align: center;
         box-shadow: inset 0 1px 3px #000;
     }
+
+    /* === BLOCK-CLICKS + LOADER для Арены === */
+    body.block-clicks .arena-btn, body.block-clicks .btn-gold { pointer-events:none !important; opacity:.55; }
+    #arena-loader{display:none;position:fixed;inset:0;z-index:20000;background:rgba(0,0,0,.65);align-items:center;justify-content:center;flex-direction:column;gap:10px;color:#fff;font-weight:900;font-size:18px}
+    #arena-loader.show{display:flex}
+    .loader-spin{width:48px;height:48px;border:4px solid #333;border-top:4px solid #ff9c00;border-radius:50%;animation:arenaSpin .7s linear infinite}
+    @keyframes arenaSpin{to{transform:rotate(360deg)}}
 </style>
+
+<div id="arena-loader"><div class="loader-spin"></div><div>⚔️ Входим в бой...</div></div>
 
 <div class="panel">
     <div class="panel-title">⚔️ АРЕНА СРАЖЕНИЙ</div>
 
     <div class="arena-list">
         <!-- 1. Начать поединок -->
-        <form method="post" action="/pvp/create" style="margin:0">
+        <form method="post" action="/pvp/create" style="margin:0" class="arena-form">
             <button type="submit" class="arena-btn">
                 <div class="arena-icon-box">
                     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fceabb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -183,7 +192,7 @@
                 {% if d.p1_id == p.id %}
                 <span style="font-size:12px;color:#94a3b8">Ожидание соперника...</span>
                 {% else %}
-                <form method="post" action="/pvp/join/{{ d.id }}" style="margin:0">
+                <form method="post" action="/pvp/join/{{ d.id }}" style="margin:0" class="arena-form">
                     <button class="btn-gold" style="padding:6px 12px;font-size:13px">В бой ⚔️</button>
                 </form>
                 {% endif %}
@@ -197,4 +206,29 @@
         {% endif %}
     </div>
 </div>
+
+<script>
+// ===== BLOCK-CLICKS для Арены =====
+(function(){
+  let arenaLocked = false;
+  function lockArena(btn){
+    if(arenaLocked) return false;
+    arenaLocked = true;
+    document.body.classList.add('block-clicks');
+    let l = document.getElementById('arena-loader'); if(l) l.classList.add('show');
+    if(btn){ btn.disabled = true; btn.dataset.origText = btn.innerHTML; btn.style.opacity = '.55'; }
+    // страховка: если сервер не ответил за 5 сек - разблокировать
+    setTimeout(()=>{ arenaLocked = false; document.body.classList.remove('block-clicks'); if(l) l.classList.remove('show'); if(btn){ btn.disabled = false; } }, 5000);
+    return true;
+  }
+  document.querySelectorAll('form.arena-form').forEach(f=>{
+    f.addEventListener('submit', (e)=>{
+      let btn = f.querySelector('button');
+      if(!lockArena(btn)){ e.preventDefault(); return false; }
+      // текст кнопки на время
+      if(btn && btn.classList.contains('btn-gold')) btn.textContent = 'Ждём...';
+    });
+  });
+})();
+</script>
 {% endblock %}

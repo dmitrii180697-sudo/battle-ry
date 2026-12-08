@@ -33,6 +33,15 @@
   .modal-box{background:#FFFFCC;border:2px solid #000;border-radius:8px;padding:16px;width:100%;max-width:320px;text-align:center;color:#000;box-shadow:0 0 10px #000}
   .modal-box button{background:#2e7d32;color:#fff;border:none;padding:10px 16px;border-radius:8px;font-weight:900;margin:6px 4px 0;cursor:pointer;min-width:100px}
   .modal-box button.red{background:#c92a2a}
+  /* === BLOCK-CLICKS + LOADER === */
+  body.block-clicks{pointer-events:none !important}
+  body.block-clicks #battle-loader{pointer-events:auto}
+  #battle-loader{display:none;position:fixed;inset:0;z-index:20000;background:rgba(0,0,0,.65);align-items:center;justify-content:center;flex-direction:column;gap:10px;color:#fff;font-weight:900;font-size:18px}
+  #battle-loader.show{display:flex}
+  .loader-spin{width:48px;height:48px;border:4px solid #333;border-top:4px solid #ff9c00;border-radius:50%;animation:spin .7s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .hit-btn.locked{opacity:.5;pointer-events:none}
+  .potion-slot.locked,.scroll-slot.locked{opacity:.5;pointer-events:none}
 </style>
 </head>
 <body>
@@ -73,6 +82,8 @@
   <div style="display:block;background:#c92a2a;color:#fff;text-align:center;padding:10px;margin-top:10px;font-weight:bold;border-radius:8px">⚔️ ИДЁТ БОЙ! Выйти нельзя, пока бой не закончится!</div>
   <div id="endOverlay" style="position:fixed;inset:0;background:rgba(0,0,0,0.88);display:none;align-items:center;justify-content:center;z-index:9999;padding:20px"><div style="background:linear-gradient(#3a2510,#1a0e0a);border:3px solid #ffcc00;border-radius:22px;padding:26px;width:100%;max-width:320px;text-align:center"><h2 id="endTitle" style="margin:0;color:gold;font-size:26px"></h2><div id="trophyBox" style="background:rgba(255,215,0,0.12);border:1.5px solid #c9a45c;border-radius:14px;padding:14px;margin:14px 0;font-size:16px;line-height:1.8;color:#ffe9a3"></div><a href="/promysel" style="display:block;background:linear-gradient(#ffcc00,#c9a45c);color:#000;padding:14px;border-radius:12px;font-weight:900;text-decoration:none">На промысел ➔</a></div></div>
 </div>
+
+<div id="battle-loader"><div class="loader-spin"></div><div>⚔️ Атака...</div></div>
 
 <div id="modalPotion" class="modal"><div class="modal-box">
   Подобные эффекты уже наложены!<br>Действовать будут только самые сильные эффекты!<br>Выпить зелье?
@@ -143,6 +154,62 @@ function closeBattleChat(){
   document.getElementById('battleChatOverlay').style.display = 'none';
 }
 document.getElementById('chatOverBtn').onclick = openBattleChat;
+</script>
+
+<script>
+// ===== BLOCK-CLICKS: защита от двойного клика =====
+let battleLocked = false;
+function lockBattle(){
+  if(battleLocked) return false;
+  battleLocked = true;
+  document.body.classList.add('block-clicks');
+  document.getElementById('battle-loader').classList.add('show');
+  document.querySelectorAll('.hit-btn,.potion-slot,.scroll-slot').forEach(el=>el.classList.add('locked'));
+  return true;
+}
+function unlockBattle(){
+  battleLocked = false;
+  document.body.classList.remove('block-clicks');
+  let l = document.getElementById('battle-loader'); if(l) l.classList.remove('show');
+  document.querySelectorAll('.hit-btn,.potion-slot,.scroll-slot').forEach(el=>el.classList.remove('locked'));
+}
+// Перехватываем оригинальные функции из game.js
+window.addEventListener('load', ()=>{
+  // 1. makeAction
+  if(window.makeAction && !window.makeAction.__locked){
+    let orig = window.makeAction;
+    let wrapped = function(action){
+      if(!lockBattle()) return false;
+      try{ let r = orig(action); if(r && r.finally) r.finally(()=>setTimeout(unlockBattle, 400)); else setTimeout(unlockBattle, 800); return r; }
+      catch(e){ unlockBattle(); throw e; }
+    };
+    wrapped.__locked = true;
+    window.makeAction = wrapped;
+  }
+  // 2. usePotion / useScroll
+  ['usePotion','useScroll'].forEach(name=>{
+    if(window[name] && !window[name].__locked){
+      let orig = window[name];
+      let wrapped = function(n){
+        if(!lockBattle()) return false;
+        try{ let r = orig(n); setTimeout(unlockBattle, 600); return r; }catch(e){ unlockBattle(); throw e; }
+      };
+      wrapped.__locked = true;
+      window[name] = wrapped;
+    }
+  });
+  // 3. страховка: если fetch завис - снять лок через 3 сек
+  setInterval(()=>{ if(battleLocked){ /* не снимаем автоматом, ждём ответ */ } }, 1000);
+});
+// Если game.js делает fetch без промиса - снимаем лок при любом ответе fetch
+(function(){
+  let origFetch = window.fetch;
+  window.fetch = function(...args){
+    let p = origFetch.apply(this, args);
+    p.then(()=>setTimeout(unlockBattle, 350)).catch(()=>setTimeout(unlockBattle, 350));
+    return p;
+  };
+})();
 </script>
 </body>
 </html>

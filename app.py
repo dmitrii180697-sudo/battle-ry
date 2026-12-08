@@ -1196,7 +1196,6 @@ def pvp():
 @app.route("/quests")
 def quests():
     if "uid" not in session: return redirect("/")
-    # берем игрока чтобы показать прогресс
     conn=get_db(); cur=conn.cursor()
     if DATABASE_URL: cur.execute("SELECT wins, level FROM players WHERE id=%s",(session["uid"],))
     else: cur.execute("SELECT wins, level FROM players WHERE id=?",(session["uid"],))
@@ -1206,63 +1205,81 @@ def quests():
         wins = int(row["wins"] if isinstance(row,dict) else row[0] or 0)
         lvl = int(row["level"] if isinstance(row,dict) else row[1] or 1)
 
-    # твои 2 квеста из старого кода, но уже с quest_block + Да/Нет
-    q1_prog = min(100, int(wins / 3 * 100))
-    q2_prog = min(100, int(lvl / 5 * 100))
-    q1_done = wins >= 3
-    q2_done = lvl >= 5
+    # --- НАШИ КВЕСТЫ, в стиле Two Banners ---
+    # tab: active / available / done, loc: Промысел / Тракт и т.д.
+    quests_data = [
+        {"id":1, "title":"Победи 3 монстра", "loc":"Промысел", "icon":"⚔️", "img":"/static/img/location/lager.jpg",
+         "desc":f"Победи монстров на промысле. У тебя уже {wins} побед.",
+         "need":3, "have":wins, "reward":"10🪙", "tab":"active" if wins>0 and wins<3 else ("done" if wins>=3 else "available")},
+        {"id":2, "title":"Дойди до 5 уровня", "loc":"Промысел", "icon":"🏆", "img":"/static/img/location/lager.jpg",
+         "desc":f"Прокачайся до 5 уровня. Сейчас у тебя {lvl} уровень.",
+         "need":5, "have":lvl, "reward":"5💎", "tab":"active" if lvl>=2 and lvl<5 else ("done" if lvl>=5 else "available")},
+        {"id":3, "title":"Пыль с обочины", "loc":"Тракт", "icon":"🧙", "img":"/static/img/location/lager.jpg",
+         "desc":"Эй, путник! На Проселке опрокинули телегу купеческую — мешки порвались, а кругом голодное зверьё собралось. Пока дозорного с Тракта не дождаться, всё добро по кустам растащат!",
+         "need":10, "have":0, "reward":"20🪙 + припас", "tab":"available"},
+        {"id":4, "title":"Заказные бои", "loc":"Тракт", "icon":"🥷", "img":"/static/img/location/lager.jpg",
+         "desc":"Вам осталось 25 побед. Выполняй заказные бои на арене и получай награду.",
+         "need":25, "have":0, "reward":"50🪙", "tab":"available"},
+    ]
+    active = [q for q in quests_data if q["tab"]=="active"]
+    avail = [q for q in quests_data if q["tab"]=="available"]
+    done = [q for q in quests_data if q["tab"]=="done"]
 
-    def quest_block(title, desc, reward, prog, status, qid):
-        # status: offer / active / done
-        if status == 'offer':
-            btns = f'''
-            <div style="text-align:center;font-size:13px;margin-top:6px">Принять квест?</div>
-            <form method="post" action="/quest/answer" style="display:flex;gap:8px;margin-top:8px">
-              <input type="hidden" name="quest_id" value="{qid}">
-              <button name="answer" value="yes" style="flex:1;background:#2e7d32;color:#fff;border:none;padding:11px;border-radius:8px;font-weight:900;cursor:pointer">Да ✅</button>
-              <button name="answer" value="no" style="flex:1;background:#c92a2a;color:#fff;border:none;padding:11px;border-radius:8px;font-weight:900;cursor:pointer">Нет ❌</button>
+    def item(q):
+        return f'''<div class="q-item" onclick="openQuest({q["id"]})"><span class="q-icon">{q["icon"]}</span><span>{q["title"]}</span><span style="margin-left:auto;font-size:12px;color:#8a6a3d">{q["loc"]}</span></div>'''
+    def detail(q):
+        left = max(0, q["need"]-q["have"])
+        btns = ""
+        if q["tab"]=="available":
+            btns = f'''<form method="post" action="/quest/answer" style="display:flex;gap:16px;justify-content:center;margin-top:14px">
+              <input type="hidden" name="quest_id" value="{q["id"]}">
+              <button name="answer" value="yes" style="width:60px;height:60px;border-radius:50%;background:#2e7d32;border:3px solid #1b4d1f;color:#fff;font-size:28px;cursor:pointer">✓</button>
+              <button name="answer" value="no" style="width:60px;height:60px;border-radius:50%;background:#c92a2a;border:3px solid #7a1a1a;color:#fff;font-size:28px;cursor:pointer">✕</button>
             </form>'''
-        elif status == 'active':
-            btns = f'''<form method="post" action="/quest/complete/{qid}" style="margin-top:10px"><button style="width:100%;background:#2e7d32;color:#fff;border:none;padding:11px;border-radius:8px;font-weight:900">Забрать награду 🎁</button></form>'''
+        elif q["tab"]=="active":
+            btns = f'''<div style="text-align:center;margin-top:12px;font-weight:900;color:#5a3e22">Вам осталось {left} побед.</div>
+            <form method="post" action="/quest/complete/{q["id"]}" style="text-align:center;margin-top:8px"><button style="background:#2e7d32;color:#fff;border:none;padding:10px 20px;border-radius:10px;font-weight:900">Забрать награду 🎁</button></form>'''
         else:
-            btns = '<div style="text-align:center;color:#7CFC00;font-weight:900;margin-top:8px">✅ Выполнено</div>'
-        return f'''
-        <div style="background:linear-gradient(180deg,#16263e,#0b1424);border:2px solid #5a6778;border-radius:6px;box-shadow:inset 0 0 0 1.5px #b58d3d;padding:12px 14px;color:#fceabb;margin:10px 0">
-          <div style="font-size:16px;font-weight:700;color:#f8fafc;text-align:center">{title}</div>
-          <div style="font-size:13px;color:#cbd5e1;text-align:center;margin:6px 0">{desc}</div>
-          <div style="text-align:center;font-size:13px;font-weight:700;color:#ffcc00">🎁 {reward}</div>
-          <div style="height:8px;background:#222;border-radius:10px;overflow:hidden;margin:8px 0"><div style="height:100%;width:{prog}%;background:#ffcc00"></div></div>
-          <div style="text-align:center;font-size:12px;color:#94a3b8">{prog}%</div>
+            btns = '<div style="text-align:center;color:green;font-weight:900;margin-top:12px">✅ Выполнено</div>'
+        return f'''<div id="qdet-{q["id"]}" class="q-detail" style="display:none">
+          <div style="background:url('{q["img"]}') center/cover;height:170px;border-radius:10px;border:3px solid #5a3e22"></div>
+          <div style="text-align:center;background:#e8d9a8;margin:-18px 20px 0;padding:6px;border-radius:8px;font-weight:900;position:relative">{q["loc"]}</div>
+          <h3 style="text-align:center;margin:14px 0 6px">{q["title"]}</h3>
+          <p style="font-size:14px;line-height:1.5;color:#3a2a10;text-align:center">{q["desc"]}</p>
+          <div style="text-align:center;font-size:13px;font-weight:700;color:#ff8c00">🎁 Награда: {q["reward"]} • {q["have"]}/{q["need"]}</div>
           {btns}
+          <button onclick="closeQuest()" style="display:block;margin:14px auto;background:#ff9c00;border:none;padding:10px 24px;border-radius:8px;font-weight:900">← Назад к списку</button>
         </div>'''
 
-    q1_status = 'done' if q1_done else ('offer' if wins == 0 else 'active')
-    q2_status = 'done' if q2_done else ('offer' if lvl < 2 else 'active')
-
     html = f'''
-    <div class="wrap" style="padding:15px">
-      <h2 style="text-align:center">📜 Задания</h2>
-      {quest_block("⚔️ Победи 3 монстра", f"Побед у тебя: {wins} / 3", "10🪙", q1_prog, q1_status, 1)}
-      {quest_block("🏆 Дойди до 5 уровня", f"Твой уровень: {lvl} / 5", "5💎", q2_prog, q2_status, 2)}
-      <a href="/game" class="btn-orange">← На главную</a>
-    </div>'''
+    <style>
+      .q-wrap{{background:#e8d9a8;color:#000;border-radius:12px;padding:12px;min-height:70vh}}
+      .q-tabs{{display:flex;gap:0;background:#d9c68f;border-radius:8px;overflow:hidden;font-size:13px;font-weight:700}}
+      .q-tab{{flex:1;padding:10px 4px;text-align:center;cursor:pointer;border-bottom:3px solid transparent}}
+      .q-tab.on{{background:#fff3cd;border-bottom:3px solid #ff9c00}}
+      .q-item{{display:flex;align-items:center;gap:10px;padding:10px;border-bottom:1px solid #c9a45c;cursor:pointer;font-weight:700}}
+      .q-icon{{width:36px;height:36px;background:#fdf6c8;border:2px solid #8a6a3d;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:20px}}
+    </style>
+    <div class="wrap" style="padding:10px"><div class="q-wrap">
+      <h2 style="text-align:center;margin:4px">Задания</h2>
+      <div class="q-tabs">
+        <div class="q-tab on" onclick="showTab('active',this)">Активные {len(active)}</div>
+        <div class="q-tab" onclick="showTab('available',this)">Доступные {len(avail)}</div>
+        <div class="q-tab" onclick="showTab('done',this)">Завершённые {len(done)}</div>
+      </div>
+      <div id="list-active">{''.join([item(q) for q in active]) or '<div style="text-align:center;padding:20px;color:#8a6a3d">Нет активных</div>'}</div>
+      <div id="list-available" style="display:none">{''.join([item(q) for q in avail]) or '<div style="text-align:center;padding:20px;color:#8a6a3d">Нет доступных</div>'}</div>
+      <div id="list-done" style="display:none">{''.join([item(q) for q in done]) or '<div style="text-align:center;padding:20px;color:#8a6a3d">Нет завершённых</div>'}</div>
+      <div id="details">{''.join([detail(q) for q in quests_data])}</div>
+      <a href="/game" style="display:block;text-align:center;margin-top:14px;background:#ff9c00;color:#000;padding:12px;border-radius:8px;font-weight:900;text-decoration:none">Закрыть</a>
+    </div></div>
+    <script>
+    function showTab(n,el){{ document.querySelectorAll('.q-tab').forEach(t=>t.classList.remove('on')); el.classList.add('on'); ['active','available','done'].forEach(k=>{{ document.getElementById('list-'+k).style.display = (k==n?'block':'none'); }}); document.getElementById('details').querySelectorAll('.q-detail').forEach(d=>d.style.display='none'); }}
+    function openQuest(id){{ ['active','available','done'].forEach(k=>document.getElementById('list-'+k).style.display='none'); document.querySelectorAll('.q-detail').forEach(d=>d.style.display='none'); document.getElementById('qdet-'+id).style.display='block'; window.scrollTo(0,0); }}
+    function closeQuest(){{ document.querySelectorAll('.q-detail').forEach(d=>d.style.display='none'); document.getElementById('list-active').style.display='block'; }}
+    </script>'''
     return render_page(html, True)
-
-@app.route("/quest/answer", methods=["POST"])
-def quest_answer():
-    if "uid" not in session: return redirect("/")
-    qid = request.form.get("quest_id")
-    ans = request.form.get("answer")
-    # пока просто запоминаем что принял - потом привяжем к базе
-    print(f"Квест {qid} ответ: {ans} uid={session['uid']}")
-    return redirect("/quests")
-
-@app.route("/quest/complete/<int:quest_id>", methods=["POST"])
-def quest_complete(quest_id):
-    if "uid" not in session: return redirect("/")
-    # тут потом выдача награды
-    print(f"Забрали награду за квест {quest_id} uid={session['uid']}")
-    return redirect("/quests")
+    '''
 
 @app.route("/admin", methods=["GET","POST"])
 def admin():
