@@ -1193,6 +1193,14 @@ def pvp():
         p=r
     )
 
+import time
+from quests.quests import QUESTS_DEFS
+
+def get_quest_state():
+    if "quests_state" not in session:
+        session["quests_state"] = {}
+    return session["quests_state"]
+
 @app.route("/quests")
 def quests():
     if "uid" not in session: return redirect("/")
@@ -1205,25 +1213,57 @@ def quests():
         wins = int(row["wins"] if isinstance(row,dict) else row[0] or 0)
         lvl = int(row["level"] if isinstance(row,dict) else row[1] or 1)
 
-    # --- НАШИ КВЕСТЫ, в стиле Two Banners ---
-    # tab: active / available / done, loc: Промысел / Тракт и т.д.
-    quests_data = [
-        {"id":1, "title":"Победи 3 монстра", "loc":"Промысел", "icon":"⚔️", "img":"/static/img/location/lager.jpg",
-         "desc":f"Победи монстров на промысле. У тебя уже {wins} побед.",
-         "need":3, "have":wins, "reward":"10🪙", "tab":"active" if wins>0 and wins<3 else ("done" if wins>=3 else "available")},
-        {"id":2, "title":"Дойди до 5 уровня", "loc":"Промысел", "icon":"🏆", "img":"/static/img/location/lager.jpg",
-         "desc":f"Прокачайся до 5 уровня. Сейчас у тебя {lvl} уровень.",
-         "need":5, "have":lvl, "reward":"5💎", "tab":"active" if lvl>=2 and lvl<5 else ("done" if lvl>=5 else "available")},
-        {"id":3, "title":"Пыль с обочины", "loc":"Тракт", "icon":"🧙", "img":"/static/img/location/lager.jpg",
-         "desc":"Эй, путник! На Проселке опрокинули телегу купеческую — мешки порвались, а кругом голодное зверьё собралось. Пока дозорного с Тракта не дождаться, всё добро по кустам растащат!",
-         "need":10, "have":0, "reward":"20🪙 + припас", "tab":"available"},
-        {"id":4, "title":"Заказные бои", "loc":"Тракт", "icon":"🥷", "img":"/static/img/location/lager.jpg",
-         "desc":"Вам осталось 25 побед. Выполняй заказные бои на арене и получай награду.",
-         "need":25, "have":0, "reward":"50🪙", "tab":"available"},
-    ]
-    active = [q for q in quests_data if q["tab"]=="active"]
-    avail = [q for q in quests_data if q["tab"]=="available"]
-    done = [q for q in quests_data if q["tab"]=="done"]
+    state = get_quest_state()
+    now = int(time.time())
+    active=[]; avail=[]; done=[]
+    quests_data=[]
+
+    for q in QUESTS_DEFS:
+        qid = str(q["id"])
+        st = state.get(qid, "available")
+        # если забран и есть КД - проверяем прошло ли время
+        if st == "claimed":
+            claimed_at = int(state.get(qid+"_at", 0))
+            if q.get("cooldown_hours",0) > 0 and now - claimed_at >= q["cooldown_hours"]*3600:
+                st = "available"; state[qid]="available"
+            else:
+                continue # еще на КД - не показываем вообще
+        # отказ - скрываем на 1 час
+        if st == "refused":
+            if now - int(state.get(qid+"_refuse",0)) < 3600:
+                continue
+            else:
+                st = "available"; state[qid]="available"
+
+        have = wins if q.get("type","wins")=="wins" else lvl
+        # если активный и условие выполнено - переводим в done
+        if st=="active" and have>=q["need"]:
+            st="done"; state[qid]="done"
+
+        # награда текстом
+        reward_txt = ""
+        if q.get("gold"): reward_txt += f'{q["gold"]}🪙 '
+        if q.get("rubin"): reward_txt += f'{q["rubin"]}💎'
+        reward_txt = reward_txt.strip() or "припас"
+
+        # desc с актуальными цифрами
+        desc = q["desc"]
+        if q["id"]==1: desc = f"Победи монстров на промысле. У тебя уже {wins} побед."
+        if q["id"]==2: desc = f"Прокачайся до 5 уровня. Сейчас у тебя {lvl} уровень."
+
+        qq = dict(q)
+        qq["have"]=have
+        qq["tab"]=st
+        qq["reward"]=reward_txt
+        qq["desc"]=desc
+        qq["img"]="/static/img/location/lager.jpg"
+        quests_data.append(qq)
+        if st=="available": avail.append(qq)
+        elif st=="active": active.append(qq)
+        elif st=="done": done.append(qq)
+
+    session["quests_state"]=state
+    session.modified=True
 
     def item(q):
         return f'''<div class="q-item" onclick="openQuest({q["id"]})"><span class="q-icon">{q["icon"]}</span><span>{q["title"]}</span><span style="margin-left:auto;font-size:12px;color:#8a6a3d">{q["loc"]}</span></div>'''
@@ -1237,10 +1277,10 @@ def quests():
               <button name="answer" value="no" style="width:60px;height:60px;border-radius:50%;background:#c92a2a;border:3px solid #7a1a1a;color:#fff;font-size:28px;cursor:pointer">✕</button>
             </form>'''
         elif q["tab"]=="active":
-            btns = f'''<div style="text-align:center;margin-top:12px;font-weight:900;color:#5a3e22">Вам осталось {left} побед.</div>
-            <form method="post" action="/quest/complete/{q["id"]}" style="text-align:center;margin-top:8px"><button style="background:#2e7d32;color:#fff;border:none;padding:10px 20px;border-radius:10px;font-weight:900">Забрать награду 🎁</button></form>'''
+            btns = f'''<div style="text-align:center;margin-top:12px;font-weight:900;color:#5a3e22">Вам осталось {left} побед.</div>'''
         else:
-            btns = '<div style="text-align:center;color:green;font-weight:900;margin-top:12px">✅ Выполнено</div>'
+            # ЗАВЕРШЁННЫЙ - кнопка забрать награду, после неё квест пропадёт
+            btns = f'''<form method="post" action="/quest/complete/{q["id"]}" style="text-align:center;margin-top:12px"><button style="background:#2e7d32;color:#fff;border:none;padding:12px 24px;border-radius:10px;font-weight:900;cursor:pointer">Забрать награду: {q["reward"]} 🎁</button></form>'''
         return f'''<div id="qdet-{q["id"]}" class="q-detail" style="display:none">
           <div style="background:url('{q["img"]}') center/cover;height:170px;border-radius:10px;border:3px solid #5a3e22"></div>
           <div style="text-align:center;background:#e8d9a8;margin:-18px 20px 0;padding:6px;border-radius:8px;font-weight:900;position:relative">{q["loc"]}</div>
@@ -1274,11 +1314,39 @@ def quests():
       <a href="/game" style="display:block;text-align:center;margin-top:14px;background:#ff9c00;color:#000;padding:12px;border-radius:8px;font-weight:900;text-decoration:none">Закрыть</a>
     </div></div>
     <script>
-    function showTab(n,el){{ document.querySelectorAll('.q-tab').forEach(t=>t.classList.remove('on')); el.classList.add('on'); ['active','available','done'].forEach(k=>{{ document.getElementById('list-'+k).style.display = (k==n?'block':'none'); }}); document.getElementById('details').querySelectorAll('.q-detail').forEach(d=>d.style.display='none'); }}
+    function showTab(n,el){{ document.querySelectorAll('.q-tab').forEach(t=>t.classList.remove('on')); el.classList.add('on'); ['active','available','done'].forEach(k=>{{ document.getElementById('list-'+k).style.display = (k==n?'block':'none'); }}); document.querySelectorAll('.q-detail').forEach(d=>d.style.display='none'); }}
     function openQuest(id){{ ['active','available','done'].forEach(k=>document.getElementById('list-'+k).style.display='none'); document.querySelectorAll('.q-detail').forEach(d=>d.style.display='none'); document.getElementById('qdet-'+id).style.display='block'; window.scrollTo(0,0); }}
     function closeQuest(){{ document.querySelectorAll('.q-detail').forEach(d=>d.style.display='none'); document.getElementById('list-active').style.display='block'; }}
     </script>'''
     return render_page(html, True)
+
+# --- ЭТИ 2 РОУТА ВСТАВЬ СРАЗУ ПОСЛЕ /quests, если их нет, а если есть старые - замени ---
+@app.route("/quest/answer", methods=["POST"])
+def quest_answer():
+    if "uid" not in session: return redirect("/")
+    qid = str(request.form.get("quest_id"))
+    ans = request.form.get("answer")
+    state = get_quest_state()
+    if ans=="yes":
+        state[qid]="active"
+    else:
+        state[qid]="refused"; state[qid+"_refuse"]=int(time.time())
+    session["quests_state"]=state; session.modified=True
+    return redirect("/quests")
+
+@app.route("/quest/complete/<int:quest_id>", methods=["POST"])
+def quest_complete(quest_id):
+    if "uid" not in session: return redirect("/")
+    q = next((x for x in QUESTS_DEFS if x["id"]==quest_id), None)
+    if not q: return redirect("/quests")
+    conn=get_db(); cur=conn.cursor()
+    if DATABASE_URL: cur.execute("UPDATE players SET gold=gold+%s, rubin=rubin+%s WHERE id=%s",(q.get("gold",0), q.get("rubin",0), session["uid"]))
+    else: cur.execute("UPDATE players SET gold=gold+?, rubin=rubin+? WHERE id=?",(q.get("gold",0), q.get("rubin",0), session["uid"]))
+    conn.commit(); cur.close(); conn.close()
+    state = get_quest_state()
+    state[str(quest_id)]="claimed"; state[str(quest_id)+"_at"]=int(time.time())
+    session["quests_state"]=state; session.modified=True
+    return redirect("/quests")
 
 @app.route("/admin", methods=["GET","POST"])
 def admin():
