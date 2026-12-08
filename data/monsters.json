@@ -18,5 +18,15 @@
     "silver": 20,
     "rubin": 1,
     "location": "lager"
+  },
+  "wolf": {
+    "name": "Волк",
+    "img": "spirit_wolf_left.png",
+    "hp": 10,
+    "dmg": [3, 6],
+    "gold": 4,
+    "silver": 15,
+    "rubin": 0,
+    "location": "les"
   }
 }

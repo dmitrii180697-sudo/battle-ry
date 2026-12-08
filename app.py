@@ -569,11 +569,14 @@ def _monster_cards(monsters, loc_code):
 def promysel():
     if "uid" not in session: return redirect("/")
     MONSTERS = get_monsters()
+    # если пришли с ?loc=les - запоминаем локацию
+    if request.args.get("loc"):
+        session["current_loc"] = request.args.get("loc")
     cur = session.get("current_loc", "lager")
     cards = _monster_cards(MONSTERS, cur)
     if not cards:
         cards = '<p style="text-align:center">В этой локации пока нет монстров. Админ может добавить!</p>'
-    body = f'<div class="wrap" style="background:#e8d6a8;padding:10px"><h3 style="text-align:center">🌲 Промысел</h3>{cards}<a href="/game" class="btn-orange">← На главную</a></div>'
+    body = f'<div class="wrap" style="background:#e8d6a8;padding:10px"><h3 style="text-align:center">🌲 Промысел - {LOCATIONS.get(cur, {}).get("name", cur)}</h3>{cards}<a href="/game" class="btn-orange">← На главную</a></div>'
     return render_page(body, True)
 
 @app.route("/loc/<code>")
@@ -583,7 +586,8 @@ def go_loc(code):
     if code not in LOCATIONS: return redirect("/game")
     session["current_loc"] = code
     loc_name = LOCATIONS[code]["name"]
-    body = f'<div class="wrap" style="background:#e8d6a8;padding:10px"><h3 style="text-align:center">{loc_name}</h3><a href="/game" class="btn-orange">← На главную</a><a href="/map" class="btn-orange">📍 Карта</a></div>'
+    # ДОБАВИЛИ кнопку Промысел этой локации - она передаёт ?loc=
+    body = f'<div class="wrap" style="background:#e8d6a8;padding:10px"><h3 style="text-align:center">{loc_name}</h3><a href="/promysel?loc={code}" class="btn-orange">🌲 Промысел</a><a href="/game" class="btn-orange">← На главную</a><a href="/map" class="btn-orange">📍 Карта</a></div>'
     return render_page(body, True)
 
 @app.route("/fight/<monster>")
