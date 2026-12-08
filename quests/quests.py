@@ -27,4 +27,10 @@ QUESTS_DEFS = [
      "need": 15, "type": "wins",
      "gold": 300, "silver": 0, "rubin": 20, "exp": 5000,
      "cooldown_hours": 24, "min_level": 10},
+
+    {"id": 7, "title": "Вожак стаи", "loc": "Лес", "icon": "🐺",
+     "desc": "Победи 3 волка.",
+     "need": 15, "type": "wins",
+     "gold": 300, "silver": 0, "rubin": 20, "exp": 5000,
+     "cooldown_hours": 24, "min_level": 20},
 ]
