@@ -1219,42 +1219,42 @@ def quests():
     quests_data=[]
 
     for q in QUESTS_DEFS:
-        # фильтр по уровню - если не дорос, квест вообще не показываем
         if q.get("min_level", 0) > lvl:
             continue
         if q.get("max_level", 0) and lvl > q.get("max_level"):
             continue
         qid = str(q["id"])
         st = state.get(qid, "available")
-        # если забран и есть КД - проверяем прошло ли время
         if st == "claimed":
             claimed_at = int(state.get(qid+"_at", 0))
             if q.get("cooldown_hours",0) > 0 and now - claimed_at >= q["cooldown_hours"]*3600:
                 st = "available"; state[qid]="available"
             else:
-                continue # еще на КД - не показываем вообще
-        # отказ - скрываем на 1 час
+                continue
         if st == "refused":
             if now - int(state.get(qid+"_refuse",0)) < 3600:
                 continue
             else:
                 st = "available"; state[qid]="available"
 
-        have = wins if q.get("type","wins")=="wins" else lvl
-        # если активный и условие выполнено - переводим в done
+        # ИСПРАВЛЕНО: считаем только с момента взятия, а не все победы
+        total = wins if q.get("type","wins")=="wins" else lvl
+        if qid+"_start" not in state and st in ("active","done"):
+            state[qid+"_start"] = total
+        start = int(state.get(qid+"_start", total))
+        have = max(0, total - start)
         if st=="active" and have>=q["need"]:
             st="done"; state[qid]="done"
 
-        # награда текстом
+        # ИСПРАВЛЕНО: 4 награды
         reward_txt = ""
-        if q.get("gold"): reward_txt += f'{q["gold"]}🪙 '
-        if q.get("rubin"): reward_txt += f'{q["rubin"]}💎'
+        if q.get("gold"): reward_txt += f'{q["gold"]} золота '
+        if q.get("silver"): reward_txt += f'{q["silver"]} серебра '
+        if q.get("rubin"): reward_txt += f'{q["rubin"]}💎 '
+        if q.get("exp"): reward_txt += f'{q["exp"]} опыта '
         reward_txt = reward_txt.strip() or "припас"
 
-        # desc с актуальными цифрами
         desc = q["desc"]
-        if q["id"]==1: desc = f"Победи монстров на промысле. У тебя уже {wins} побед."
-        if q["id"]==2: desc = f"Прокачайся до 5 уровня. Сейчас у тебя {lvl} уровень."
 
         qq = dict(q)
         qq["have"]=have
@@ -1284,14 +1284,13 @@ def quests():
         elif q["tab"]=="active":
             btns = f'''<div style="text-align:center;margin-top:12px;font-weight:900;color:#5a3e22">Вам осталось {left} побед.</div>'''
         else:
-            # ЗАВЕРШЁННЫЙ - кнопка забрать награду, после неё квест пропадёт
             btns = f'''<form method="post" action="/quest/complete/{q["id"]}" style="text-align:center;margin-top:12px"><button style="background:#2e7d32;color:#fff;border:none;padding:12px 24px;border-radius:10px;font-weight:900;cursor:pointer">Забрать награду: {q["reward"]} 🎁</button></form>'''
         return f'''<div id="qdet-{q["id"]}" class="q-detail" style="display:none">
           <div style="background:url('{q["img"]}') center/cover;height:170px;border-radius:10px;border:3px solid #5a3e22"></div>
           <div style="text-align:center;background:#e8d9a8;margin:-18px 20px 0;padding:6px;border-radius:8px;font-weight:900;position:relative">{q["loc"]}</div>
           <h3 style="text-align:center;margin:14px 0 6px">{q["title"]}</h3>
           <p style="font-size:14px;line-height:1.5;color:#3a2a10;text-align:center">{q["desc"]}</p>
-          <div style="text-align:center;font-size:13px;font-weight:700;color:#ff8c00">🎁 Награда: {q["reward"]} • {q["have"]}/{q["need"]}</div>
+          <div style="text-align:center;font-size:13px;font-weight:700;color:#ff8c00">🎁 Награда: {q["reward"]}</div>
           {btns}
           <button onclick="closeQuest()" style="display:block;margin:14px auto;background:#ff9c00;border:none;padding:10px 24px;border-radius:8px;font-weight:900">← Назад к списку</button>
         </div>'''
@@ -1325,7 +1324,6 @@ def quests():
     </script>'''
     return render_page(html, True)
 
-# --- ЭТИ 2 РОУТА ВСТАВЬ СРАЗУ ПОСЛЕ /quests, если их нет, а если есть старые - замени ---
 @app.route("/quest/answer", methods=["POST"])
 def quest_answer():
     if "uid" not in session: return redirect("/")
@@ -1334,6 +1332,16 @@ def quest_answer():
     state = get_quest_state()
     if ans=="yes":
         state[qid]="active"
+        # запоминаем старт - сколько побед/уровня было на момент взятия
+        qdef = next((x for x in QUESTS_DEFS if str(x["id"])==qid), None)
+        conn=get_db(); cur=conn.cursor()
+        if DATABASE_URL: cur.execute("SELECT wins, level FROM players WHERE id=%s",(session["uid"],))
+        else: cur.execute("SELECT wins, level FROM players WHERE id=?",(session["uid"],))
+        r = cur.fetchone(); cur.close(); conn.close()
+        if r:
+            w = int(r["wins"] if isinstance(r,dict) else r[0] or 0)
+            lv = int(r["level"] if isinstance(r,dict) else r[1] or 1)
+            state[qid+"_start"] = w if (qdef and qdef.get("type","wins")=="wins") else lv
     else:
         state[qid]="refused"; state[qid+"_refuse"]=int(time.time())
     session["quests_state"]=state; session.modified=True
@@ -1345,8 +1353,8 @@ def quest_complete(quest_id):
     q = next((x for x in QUESTS_DEFS if x["id"]==quest_id), None)
     if not q: return redirect("/quests")
     conn=get_db(); cur=conn.cursor()
-    if DATABASE_URL: cur.execute("UPDATE players SET gold=gold+%s, rubin=rubin+%s WHERE id=%s",(q.get("gold",0), q.get("rubin",0), session["uid"]))
-    else: cur.execute("UPDATE players SET gold=gold+?, rubin=rubin+? WHERE id=?",(q.get("gold",0), q.get("rubin",0), session["uid"]))
+    if DATABASE_URL: cur.execute("UPDATE players SET gold=gold+%s, silver=silver+%s, rubin=rubin+%s, exp=exp+%s WHERE id=%s",(q.get("gold",0), q.get("silver",0), q.get("rubin",0), q.get("exp",0), session["uid"]))
+    else: cur.execute("UPDATE players SET gold=gold+?, silver=silver+?, rubin=rubin+?, exp=exp+? WHERE id=?",(q.get("gold",0), q.get("silver",0), q.get("rubin",0), q.get("exp",0), session["uid"]))
     conn.commit(); cur.close(); conn.close()
     state = get_quest_state()
     state[str(quest_id)]="claimed"; state[str(quest_id)+"_at"]=int(time.time())
