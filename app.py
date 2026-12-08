@@ -1219,6 +1219,11 @@ def quests():
     quests_data=[]
 
     for q in QUESTS_DEFS:
+        # фильтр по уровню - если не дорос, квест вообще не показываем
+        if q.get("min_level", 0) > lvl:
+            continue
+        if q.get("max_level", 0) and lvl > q.get("max_level"):
+            continue
         qid = str(q["id"])
         st = state.get(qid, "available")
         # если забран и есть КД - проверяем прошло ли время
