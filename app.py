@@ -1196,7 +1196,73 @@ def pvp():
 @app.route("/quests")
 def quests():
     if "uid" not in session: return redirect("/")
-    return render_page('<div class="wrap" style="padding:15px"><h2 style="text-align:center">📜 Задания</h2><div style="background:#fdf6c8;border:2px solid #8a6a3d;border-radius:10px;padding:14px;margin:10px 0">⚔️ Победи 3 монстра - Награда: 10🪙</div><div style="background:#fdf6c8;border:2px solid #8a6a3d;border-radius:10px;padding:14px;margin:10px 0">🏆 Дойди до 5 уровня - Награда: 5💎</div><a href="/game" class="btn-orange">← На главную</a></div>', True)
+    # берем игрока чтобы показать прогресс
+    conn=get_db(); cur=conn.cursor()
+    if DATABASE_URL: cur.execute("SELECT wins, level FROM players WHERE id=%s",(session["uid"],))
+    else: cur.execute("SELECT wins, level FROM players WHERE id=?",(session["uid"],))
+    row = cur.fetchone(); cur.close(); conn.close()
+    wins = 0; lvl = 1
+    if row:
+        wins = int(row["wins"] if isinstance(row,dict) else row[0] or 0)
+        lvl = int(row["level"] if isinstance(row,dict) else row[1] or 1)
+
+    # твои 2 квеста из старого кода, но уже с quest_block + Да/Нет
+    q1_prog = min(100, int(wins / 3 * 100))
+    q2_prog = min(100, int(lvl / 5 * 100))
+    q1_done = wins >= 3
+    q2_done = lvl >= 5
+
+    def quest_block(title, desc, reward, prog, status, qid):
+        # status: offer / active / done
+        if status == 'offer':
+            btns = f'''
+            <div style="text-align:center;font-size:13px;margin-top:6px">Принять квест?</div>
+            <form method="post" action="/quest/answer" style="display:flex;gap:8px;margin-top:8px">
+              <input type="hidden" name="quest_id" value="{qid}">
+              <button name="answer" value="yes" style="flex:1;background:#2e7d32;color:#fff;border:none;padding:11px;border-radius:8px;font-weight:900;cursor:pointer">Да ✅</button>
+              <button name="answer" value="no" style="flex:1;background:#c92a2a;color:#fff;border:none;padding:11px;border-radius:8px;font-weight:900;cursor:pointer">Нет ❌</button>
+            </form>'''
+        elif status == 'active':
+            btns = f'''<form method="post" action="/quest/complete/{qid}" style="margin-top:10px"><button style="width:100%;background:#2e7d32;color:#fff;border:none;padding:11px;border-radius:8px;font-weight:900">Забрать награду 🎁</button></form>'''
+        else:
+            btns = '<div style="text-align:center;color:#7CFC00;font-weight:900;margin-top:8px">✅ Выполнено</div>'
+        return f'''
+        <div style="background:linear-gradient(180deg,#16263e,#0b1424);border:2px solid #5a6778;border-radius:6px;box-shadow:inset 0 0 0 1.5px #b58d3d;padding:12px 14px;color:#fceabb;margin:10px 0">
+          <div style="font-size:16px;font-weight:700;color:#f8fafc;text-align:center">{title}</div>
+          <div style="font-size:13px;color:#cbd5e1;text-align:center;margin:6px 0">{desc}</div>
+          <div style="text-align:center;font-size:13px;font-weight:700;color:#ffcc00">🎁 {reward}</div>
+          <div style="height:8px;background:#222;border-radius:10px;overflow:hidden;margin:8px 0"><div style="height:100%;width:{prog}%;background:#ffcc00"></div></div>
+          <div style="text-align:center;font-size:12px;color:#94a3b8">{prog}%</div>
+          {btns}
+        </div>'''
+
+    q1_status = 'done' if q1_done else ('offer' if wins == 0 else 'active')
+    q2_status = 'done' if q2_done else ('offer' if lvl < 2 else 'active')
+
+    html = f'''
+    <div class="wrap" style="padding:15px">
+      <h2 style="text-align:center">📜 Задания</h2>
+      {quest_block("⚔️ Победи 3 монстра", f"Побед у тебя: {wins} / 3", "10🪙", q1_prog, q1_status, 1)}
+      {quest_block("🏆 Дойди до 5 уровня", f"Твой уровень: {lvl} / 5", "5💎", q2_prog, q2_status, 2)}
+      <a href="/game" class="btn-orange">← На главную</a>
+    </div>'''
+    return render_page(html, True)
+
+@app.route("/quest/answer", methods=["POST"])
+def quest_answer():
+    if "uid" not in session: return redirect("/")
+    qid = request.form.get("quest_id")
+    ans = request.form.get("answer")
+    # пока просто запоминаем что принял - потом привяжем к базе
+    print(f"Квест {qid} ответ: {ans} uid={session['uid']}")
+    return redirect("/quests")
+
+@app.route("/quest/complete/<int:quest_id>", methods=["POST"])
+def quest_complete(quest_id):
+    if "uid" not in session: return redirect("/")
+    # тут потом выдача награды
+    print(f"Забрали награду за квест {quest_id} uid={session['uid']}")
+    return redirect("/quests")
 
 @app.route("/admin", methods=["GET","POST"])
 def admin():
