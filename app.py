@@ -226,6 +226,80 @@ def get_player(uid):
             return {cols[i]: row[i] for i in range(len(cols))}
     except: return None
 
+# === ПРЕМИУМ ===
+import time as _time
+
+def is_premium(p):
+    if not p: return False
+    try: return int(p.get("premium_until", 0) or 0) > int(_time.time())
+    except: return False
+
+def premium_days_left(p):
+    if not p: return 0
+    import math
+    left = int(p.get("premium_until", 0) or 0) - int(_time.time())
+    return max(0, math.ceil(left / 86400)) if left > 0 else 0
+
+def ensure_premium_column():
+    try:
+        conn = get_db(); cur = conn.cursor()
+        # Postgres
+        if DATABASE_URL:
+            cur.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS premium_until BIGINT DEFAULT 0")
+        else:
+            # SQLite - проверяем есть ли колонка
+            cur.execute("PRAGMA table_info(players)")
+            cols = [r[1] for r in cur.fetchall()]
+            if "premium_until" not in cols:
+                cur.execute("ALTER TABLE players ADD COLUMN premium_until INTEGER DEFAULT 0")
+        conn.commit(); cur.close(); conn.close()
+    except Exception as e:
+        print("premium col err:", e)
+
+# вызвать один раз при старте
+try: ensure_premium_column()
+except: pass
+
+@app.route("/premium")
+def premium():
+    if "uid" not in session: return redirect("/")
+    p = get_player(session["uid"])
+    if not p: return redirect("/")
+    prem = is_premium(p)
+    days = premium_days_left(p)
+    rubin = int(p.get("rubin", 0) or 0)
+    status = f'<p style="text-align:center">👑 У тебя активен Премиум! Осталось: {days} дн.</p>' if prem else '<p style="text-align:center">У тебя пока нет Премиума</p>'
+    body = f'''<div class="wrap" style="background:#e8d6a8;padding:10px">
+    <h3 style="text-align:center">👑 Премиум</h3>
+    {status}
+    <div style="background:#fff3cd;padding:12px;border-radius:8px;text-align:center">
+    <b>Что даёт:</b><br>✖️2 золото, серебро и опыт<br>👑 Иконка у ника<br>⏳ 30 дней
+    </div>
+    <p style="text-align:center">Цена: <b>1000 💎</b><br>У тебя: {rubin} 💎</p>
+    <a href="/buy_premium" class="btn-orange">Купить за 1000 💎</a>
+    <a href="/game" class="btn-orange">← На главную</a></div>'''
+    return render_page(body, True)
+
+@app.route("/buy_premium")
+def buy_premium():
+    if "uid" not in session: return redirect("/")
+    p = get_player(session["uid"])
+    if not p: return redirect("/")
+    rubin = int(p.get("rubin", 0) or 0)
+    if rubin < 1000:
+        return render_page('<div class="wrap"><p style="text-align:center">Не хватает 💎! Нужно 1000.</p><a href="/premium" class="btn-orange">← Назад</a></div>', True)
+    now = int(_time.time())
+    old_until = int(p.get("premium_until", 0) or 0)
+    new_until = max(old_until, now) + 30*86400
+    new_rubin = rubin - 1000
+    conn = get_db(); cur = conn.cursor()
+    if DATABASE_URL:
+        cur.execute("UPDATE players SET rubin=%s, premium_until=%s WHERE id=%s", (new_rubin, new_until, session["uid"]))
+    else:
+        cur.execute("UPDATE players SET rubin=?, premium_until=? WHERE id=?", (new_rubin, new_until, session["uid"]))
+    conn.commit(); cur.close(); conn.close()
+    return redirect("/premium")
+
 # === ИНВЕНТАРЬ ===
 def ensure_inv_columns():
     try:
@@ -321,11 +395,36 @@ def add_win(uid):
         f = get_fight_db(uid)
         if f:
             rg = int(f.get("reward_g", rg or 0)); rs = int(f.get("reward_s", rs or 0)); rr = int(f.get("reward_r", rr or 0))
+        # === ПРЕМИУМ БОНУС ===
+        p = get_player(uid)
+        # базовый опыт - из монстра, у волка 100, если нет - 10 как раньше
+        base_exp = 10
+        try:
+            MONS = get_monsters()
+            m_cfg = MONS.get(f.get("enemy", "warrior") if f else "warrior", {})
+            base_exp = int(m_cfg.get("exp", m_cfg.get("xp", 10)) or 10)
+        except: pass
+
+        add_exp = base_exp
+        add_g, add_s, add_r = int(rg), int(rs), int(rr)
+        # запоминаем для показа 100+50
+        session["last_reward_text"] = f"Опыт: {base_exp}<br>Рубины: {add_r} 💎<br>Золото: {add_g} 🪙"
+        if p and is_premium(p):
+            bonus_exp = int(base_exp * 0.5)  # 100 -> 50
+            bonus_r = int(add_r * 0.5)       # 10 -> 5
+            bonus_g = int(add_g * 0.7)       # 10 -> 7
+            add_exp = base_exp + bonus_exp   # 150
+            add_r = add_r + bonus_r          # 15
+            add_g = add_g + bonus_g          # 17
+            session["last_reward_text"] = f"👑 Премиум бонус!<br>Опыт: {base_exp}+{bonus_exp}<br>Рубины: {int(rg)}+{bonus_r} 💎<br>Золото: {int(rg)}+{bonus_g} 🪙"
+            # исправляем золото - в строке выше rg это золото, не путай
+            session["last_reward_text"] = f"👑 Премиум бонус!<br>Опыт: {base_exp}+{bonus_exp}<br>Рубины: {int(rr)}+{bonus_r} 💎<br>Золото: {int(rg)}+{bonus_g} 🪙"
+
         conn = get_db(); cur = conn.cursor()
         if DATABASE_URL:
-            cur.execute("UPDATE players SET wins=COALESCE(wins,0)+1, gold=COALESCE(gold,0)+%s, silver=COALESCE(silver,0)+%s, rubin=COALESCE(rubin,0)+%s, exp=COALESCE(exp,0)+10 WHERE id=%s",(rg, rs, rr, uid))
+            cur.execute("UPDATE players SET wins=COALESCE(wins,0)+1, gold=COALESCE(gold,0)+%s, silver=COALESCE(silver,0)+%s, rubin=COALESCE(rubin,0)+%s, exp=COALESCE(exp,0)+%s WHERE id=%s",(add_g, add_s, add_r, add_exp, uid))
         else:
-            cur.execute("UPDATE players SET wins=COALESCE(wins,0)+1, gold=COALESCE(gold,0)+?, silver=COALESCE(silver,0)+?, rubin=COALESCE(rubin,0)+?, exp=COALESCE(exp,0)+10 WHERE id=?",(rg, rs, rr, uid))
+            cur.execute("UPDATE players SET wins=COALESCE(wins,0)+1, gold=COALESCE(gold,0)+?, silver=COALESCE(silver,0)+?, rubin=COALESCE(rubin,0)+?, exp=COALESCE(exp,0)+? WHERE id=?",(add_g, add_s, add_r, add_exp, uid))
         conn.commit()
         if DATABASE_URL: cur.execute("SELECT exp FROM players WHERE id=%s",(uid,))
         else: cur.execute("SELECT exp FROM players WHERE id=?",(uid,))
@@ -631,11 +730,10 @@ def fight_battle():
         cur_my = int(f["my_hp"]); cur_en = int(f["enemy_hp"])
         hit_cnt = int(f.get("hit_count",0)); super_used = int(f.get("super_used",0)); super_hits = int(f.get("super_hits",0))
 
-        # ===== MOBITVA + ЭКИПИРОВКА - правильные ключи =====
-        st = total_stats(p)  # damage, armor, accuracy, dodge, block, stun, hp
+        st = total_stats(p)
         p_toch = lvl + int(st.get("accuracy", 0)) + 10
         p_block = lvl + int(st.get("block", 0))
-        p_uron = lvl + int(st.get("damage", 0))  # меч на 40 -> 40 + lvl
+        p_uron = lvl + int(st.get("damage", 0))
         p_bron = lvl + int(st.get("armor", 0))
         p_glush = int(st.get("stun", 0)) + 5
         p_uvorot = lvl + int(st.get("dodge", 0))
@@ -689,11 +787,32 @@ def fight_battle():
         save_fight_db(uid, f)
         finished = cur_en <= 0 or cur_my <= 0
         won = cur_en <= 0 and cur_my > 0
+
+        # === ПРЕМИУМ БОНУС - только бои ===
+        base_g = int(f.get("reward_g", 0) or 0)
+        base_s = int(f.get("reward_s", 0) or 0)
+        base_r = int(f.get("reward_r", 0) or 0)
+        MONS = get_monsters()
+        m_cfg = MONS.get(f.get("enemy", "warrior"), {})
+        base_exp = int(m_cfg.get("exp", m_cfg.get("xp", 100)) or 100)
+
+        reward_g_final, reward_s_final, reward_r_final, reward_exp_final = base_g, base_s, base_r, base_exp
+        reward_text = f"Опыт: {base_exp}<br>Рубины: {base_r} 💎<br>Золото: {base_g} 🪙"
+
+        if won and is_premium(p):
+            bonus_exp = int(base_exp * 0.5)
+            bonus_r = int(base_r * 0.5)
+            bonus_g = int(base_g * 0.7)
+            reward_exp_final = base_exp + bonus_exp
+            reward_r_final = base_r + bonus_r
+            reward_g_final = base_g + bonus_g
+            reward_text = f"👑 Премиум бонус!<br>Опыт: {base_exp}+{bonus_exp}<br>Рубины: {base_r}+{bonus_r} 💎<br>Золото: {base_g}+{bonus_g} 🪙"
+
         if finished:
             if won: add_win(uid)
             else: add_loss(uid)
-        return jsonify({"enemy_hp": cur_en, "enemy_max": int(f.get("enemy_max",20)), "my_hp": cur_my, "my_max": my_max_hp, "dmg": dmg, "last_dmg": dmg, "edmg": edmg, "hit_count": hit_cnt, "hit_cnt": hit_cnt, "super_used": super_used, "super_hits": super_hits, "need_for_next": max(0, 5 - super_hits), "missed": missed, "blocked": blocked, "stunned": stunned, "crit": is_crit, "finished": finished, "won": won, "is_win": won, "enemy_name": f.get("enemy_name"), "enemy_img": f.get("enemy_img"), "reward_g": int(f.get("reward_g",0)), "reward_s": int(f.get("reward_s",0)), "reward_r": int(f.get("reward_r",0))})
-        # GET - ТВОЙ battle.html, не трогаем дизайн
+        return jsonify({"enemy_hp": cur_en, "enemy_max": int(f.get("enemy_max",20)), "my_hp": cur_my, "my_max": my_max_hp, "dmg": dmg, "last_dmg": dmg, "edmg": edmg, "hit_count": hit_cnt, "hit_cnt": hit_cnt, "super_used": super_used, "super_hits": super_hits, "need_for_next": max(0, 5 - super_hits), "missed": missed, "blocked": blocked, "stunned": stunned, "crit": is_crit, "finished": finished, "won": won, "is_win": won, "enemy_name": f.get("enemy_name"), "enemy_img": f.get("enemy_img"), "reward_g": reward_g_final, "reward_s": reward_s_final, "reward_r": reward_r_final, "reward_exp": reward_exp_final, "reward_text": reward_text})
+
     my_hp_now = int(f.get("my_hp", 20))
     en_hp_now = int(f.get("enemy_hp", 20))
     en_max = int(f.get("enemy_max", 20) or 20)
