@@ -228,16 +228,27 @@ def get_player(uid):
 
 # === ПРЕМИУМ ===
 import time as _time
+import datetime as _dt
+
+def _premium_ts(v):
+    if v is None: return 0
+    if isinstance(v, (int, float)): return int(v)
+    if isinstance(v, _dt.datetime):
+        if v.tzinfo is None:
+            v = v.replace(tzinfo=_dt.timezone.utc)
+        return int(v.timestamp())
+    try: return int(float(str(v)))
+    except: return 0
 
 def is_premium(p):
     if not p: return False
-    try: return int(p.get("premium_until", 0) or 0) > int(_time.time())
+    try: return _premium_ts(p.get("premium_until", 0)) > int(_time.time())
     except: return False
 
 def premium_days_left(p):
     if not p: return 0
     import math
-    left = int(p.get("premium_until", 0) or 0) - int(_time.time())
+    left = _premium_ts(p.get("premium_until", 0)) - int(_time.time())
     return max(0, math.ceil(left / 86400)) if left > 0 else 0
 
 def ensure_premium_column():
