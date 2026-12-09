@@ -27,7 +27,7 @@ body.is-premium .premium-badge { display: block; }
 </head>
 <body>
   <div class="world-bg"></div>
-  <div class="premium-badge">★ PREMIUM ★</div>
+ <div class="premium-badge">★ PREMIUM ★<br><span id="prem-timer"></span></div>
 {% block content %}{% endblock %}
 
 <!-- 1. Подключаем наш модуль - один раз на весь сайт -->
@@ -36,12 +36,28 @@ body.is-premium .premium-badge { display: block; }
 (function(){
   // id текущего игрока - Flask подставит сюда
   var MY_ID = {{ session.get('user_id', 0) }};
+  window.PREMIUM_UNTIL_MS = {{ PREMIUM_UNTIL_MS or 0 }};
   if(!MY_ID) return;
 
   function refreshPremium(){
     var on = window.BrCosmeticUi && BrCosmeticUi.isActive('premium', MY_ID, 'premium');
     document.body.classList.toggle('is-premium', !!on);
   }
+  function tickPremium(){
+    var el = document.getElementById("prem-timer");
+    if(!el) return;
+    var end = window.PREMIUM_UNTIL_MS || 0;
+    if(!end){ el.textContent = ""; return; }
+    var diff = Math.max(0, Math.floor((end - Date.now())/1000));
+    var d = Math.floor(diff/86400);
+    var h = Math.floor(diff%86400/3600);
+    var m = Math.floor(diff%3600/60);
+    var s = diff%60;
+    el.textContent = d+" дн. "+h+" ч. "+m+" мин. "+s+" сек.";
+    if(diff<=0) location.reload();
+  }
+  setInterval(tickPremium, 1000);
+  tickPremium();
 
   // 2. Когда премиум истечёт - таймер сам вызовет onChange и перерисует
   if(window.BrCosmeticUi){

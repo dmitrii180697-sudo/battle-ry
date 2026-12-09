@@ -13,6 +13,29 @@ except ImportError:
 from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
+@app.context_processor
+def inject_premium():
+    try:
+        uid = session.get("uid") or session.get("user_id")
+        if not uid:
+            return {"PREMIUM_UNTIL_MS": 0}
+        conn = get_db(); cur = conn.cursor()
+        if DATABASE_URL:
+            cur.execute("SELECT premium_until FROM players WHERE id=%s", (uid,))
+        else:
+            cur.execute("SELECT premium_until FROM players WHERE id=?", (uid,))
+        row = cur.fetchone(); cur.close(); conn.close()
+        if row and row["premium_until"]:
+            from datetime import timezone
+            dt = row["premium_until"]
+            if isinstance(dt, str):
+                from datetime import datetime
+                dt = datetime.fromisoformat(dt)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return {"PREMIUM_UNTIL_MS": int(dt.timestamp()*1000)}
+    except: pass
+    return {"PREMIUM_UNTIL_MS": 0}
 XP_TABLE = [0, 0, 100, 300, 700, 1400, 2600, 4600, 7900, 13300, 22100, 36400, 59600, 97200, 158100, 256700, 416300, 674600, 1092600, 1769000, 2863500, 4634500]
 MAX_LVL = 21
 ADMIN_LOGIN = "admin"
@@ -90,7 +113,24 @@ def get_db():
         conn = sqlite3.connect('/tmp/battle.db')
         conn.row_factory = sqlite3.Row
         return conn
+from datetime import datetime, timezone
 
+def premium_left(premium_until):
+    if not premium_until:
+        return None
+    if isinstance(premium_until, str):
+        premium_until = datetime.fromisoformat(premium_until)
+    now = datetime.now(timezone.utc)
+    if premium_until.tzinfo is None:
+        premium_until = premium_until.replace(tzinfo=timezone.utc)
+    diff = int((premium_until - now).total_seconds())
+    if diff <= 0:
+        return None
+    d = diff // 86400
+    h = (diff % 86400) // 3600
+    m = (diff % 3600) // 60
+    s = diff % 60
+    return d, h, m, s, int(premium_until.timestamp() * 1000)
 def init_db():
     try:
         conn = get_db(); cur = conn.cursor()
@@ -102,7 +142,17 @@ def init_db():
             cur.execute("CREATE TABLE IF NOT EXISTS players (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, login TEXT UNIQUE, password TEXT, gold INT DEFAULT 15, silver INT DEFAULT 50, rubin INT DEFAULT 0, exp INT DEFAULT 0, level INT DEFAULT 1, hp INTEGER DEFAULT 20, wins INT DEFAULT 1, losses INT DEFAULT 0)")
             cur.execute("CREATE TABLE IF NOT EXISTS chat_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, uid INT, tab TEXT DEFAULT 'all', text TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)")
             cur.execute("CREATE TABLE IF NOT EXISTS fights (uid INTEGER PRIMARY KEY, enemy TEXT, enemy_hp INTEGER, enemy_max INTEGER, enemy_dmg_min INTEGER, enemy_dmg_max INTEGER, enemy_img TEXT, enemy_name TEXT, my_hp INTEGER, hit_count INTEGER DEFAULT 0, super_used INTEGER DEFAULT 0, super_hits INTEGER DEFAULT 0, shield_active INTEGER DEFAULT 0, reward_g INTEGER DEFAULT 0, reward_s INTEGER DEFAULT 0, reward_r INTEGER DEFAULT 0, last_seen INTEGER DEFAULT 0)")
+                # --- ШАГ 1: премиум ---
+        if DATABASE_URL:
+            cur.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS premium_until TIMESTAMP")
+            cur.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS rubies INT DEFAULT 0")
+        else:
+            try: cur.execute("ALTER TABLE players ADD COLUMN premium_until TIMESTAMP")
+            except: pass
+            try: cur.execute("ALTER TABLE players ADD COLUMN rubies INT DEFAULT 0")
+            except: pass
         conn.commit(); cur.close(); conn.close()
+        
     except Exception as e: print(f"DB INIT ERROR: {e}")
 init_db()
 # ===== ФУНКЦИИ БОЯ (сохранение в БД, бой продолжается офлайн) =====
@@ -273,23 +323,23 @@ except: pass
 
 @app.route("/premium")
 def premium():
-    if "uid" not in session: return redirect("/")
-    p = get_player(session["uid"])
-    if not p: return redirect("/")
-    prem = is_premium(p)
-    days = premium_days_left(p)
-    rubin = int(p.get("rubin", 0) or 0)
-    status = f'<p style="text-align:center">👑 У тебя активен Премиум! Осталось: {days} дн.</p>' if prem else '<p style="text-align:center">У тебя пока нет Премиума</p>'
-    body = f'''<div class="wrap" style="background:#e8d6a8;padding:10px">
-    <h3 style="text-align:center">👑 Премиум</h3>
-    {status}
-    <div style="background:#fff3cd;padding:12px;border-radius:8px;text-align:center">
-    <b>Что даёт:</b><br>✖️2 золото, серебро и опыт<br>👑 Иконка у ника<br>⏳ 30 дней
-    </div>
-    <p style="text-align:center">Цена: <b>1000 💎</b><br>У тебя: {rubin} 💎</p>
-    <a href="/buy_premium" class="btn-orange">Купить за 1000 💎</a>
-    <a href="/game" class="btn-orange">← На главную</a></div>'''
-    return render_page(body, True)
+    if "uid" not in session:
+        return redirect("/")
+    conn = get_db(); cur = conn.cursor()
+    if DATABASE_URL:
+        cur.execute("SELECT * FROM players WHERE id=%s", (session["uid"],))
+    else:
+        cur.execute("SELECT * FROM players WHERE id=?", (session["uid"],))
+    p = cur.fetchone(); cur.close(); conn.close()
+    left = premium_left(p["premium_until"]) if p and "premium_until" in p.keys() else None
+    return render_template_string(PREMIUM_HTML,
+        premium=bool(left),
+        days=left[0] if left else 0,
+        hours=left[1] if left else 0,
+        mins=left[2] if left else 0,
+        secs=left[3] if left else 0,
+        until_ms=left[4] if left else 0,
+        rubies=p["rubies"] if p else 0)
 
 @app.route("/buy_premium")
 def buy_premium():
@@ -418,17 +468,15 @@ def add_win(uid):
 
         add_exp = base_exp
         add_g, add_s, add_r = int(rg), int(rs), int(rr)
-        # запоминаем для показа 100+50
+        # запоминаем для показа без премиума
         session["last_reward_text"] = f"Опыт: {base_exp}<br>Рубины: {add_r} 💎<br>Золото: {add_g} 🪙"
         if p and is_premium(p):
-            bonus_exp = int(base_exp * 0.5)  # 100 -> 50
-            bonus_r = int(add_r * 0.5)       # 10 -> 5
-            bonus_g = int(add_g * 0.7)       # 10 -> 7
-            add_exp = base_exp + bonus_exp   # 150
-            add_r = add_r + bonus_r          # 15
-            add_g = add_g + bonus_g          # 17
-            session["last_reward_text"] = f"👑 Премиум бонус!<br>Опыт: {base_exp}+{bonus_exp}<br>Рубины: {int(rg)}+{bonus_r} 💎<br>Золото: {int(rg)}+{bonus_g} 🪙"
-            # исправляем золото - в строке выше rg это золото, не путай
+            bonus_exp = int(base_exp * 0.25)  # +25% опыт: 100 -> 25
+            bonus_r = int(add_r * 0.5)        # +50% рубины: 10 -> 5
+            bonus_g = int(add_g * 0.5)        # +50% золото: 10 -> 5
+            add_exp = base_exp + bonus_exp    # 100 + 25 = 125
+            add_r = add_r + bonus_r           # 10 + 5 = 15
+            add_g = add_g + bonus_g           # 10 + 5 = 15
             session["last_reward_text"] = f"👑 Премиум бонус!<br>Опыт: {base_exp}+{bonus_exp}<br>Рубины: {int(rr)}+{bonus_r} 💎<br>Золото: {int(rg)}+{bonus_g} 🪙"
 
         conn = get_db(); cur = conn.cursor()
