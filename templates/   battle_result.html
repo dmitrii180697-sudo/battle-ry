@@ -1,0 +1,307 @@
+{% extends "base.html" %}
+{% block title %}Результаты боя{% endblock %}
+{% block content %}
+<style>
+    .res-wrapper {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        margin-top: 6px;
+    }
+
+    /* Верхний заголовок -Результаты боя- */
+    .res-header {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 50px;
+        padding: 8px 34px;
+        background: linear-gradient(180deg, #1b2d4a 0%, #0d1729 50%, #13223b 100%);
+        border: 2px solid #5a6778;
+        border-radius: 6px;
+        box-shadow:
+            0 4px 10px rgba(0, 0, 0, 0.85),
+            inset 0 0 0 1.5px #b58d3d,
+            inset 0 1px 6px rgba(252, 234, 187, 0.25);
+        color: #fceabb;
+        font-size: 20px;
+        font-weight: 700;
+        text-shadow: 0 2px 3px #000;
+        letter-spacing: 0.5px;
+    }
+
+    /* Золотые ромбы по бокам заголовка и кнопки */
+    .res-header::before,
+    .res-header::after,
+    .res-btn-next::before,
+    .res-btn-next::after {
+        content: "";
+        position: absolute;
+        width: 12px;
+        height: 12px;
+        background: linear-gradient(135deg, #fceabb 0%, #b58d3d 100%);
+        border: 1.5px solid #3f2e10;
+        transform: rotate(45deg);
+        box-shadow: 0 0 6px rgba(0, 0, 0, 0.9);
+    }
+    .res-header::before, .res-btn-next::before { left: 12px; }
+    .res-header::after, .res-btn-next::after { right: 12px; }
+
+    /* Основная панель результатов */
+    .res-board {
+        position: relative;
+        padding: 16px 14px 20px;
+        background: radial-gradient(circle at top, #182942 0%, #0b1424 100%);
+        border: 2px solid #5a6778;
+        border-radius: 8px;
+        box-shadow:
+            0 6px 14px rgba(0, 0, 0, 0.9),
+            inset 0 0 0 2px #b58d3d,
+            inset 0 0 20px rgba(0, 0, 0, 0.85);
+    }
+
+    /* Заклёпки по углам панели */
+    .rivet {
+        position: absolute;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: radial-gradient(circle, #e2e8f0 20%, #475569 90%);
+        box-shadow: 0 1px 2px #000;
+    }
+    .rivet.tl { top: 6px; left: 6px; }
+    .rivet.tr { top: 6px; right: 6px; }
+    .rivet.bl { bottom: 6px; left: 6px; }
+    .rivet.br { bottom: 6px; right: 6px; }
+
+    .res-section-title {
+        font-size: 16px;
+        font-weight: 700;
+        color: #f3c669;
+        text-shadow: 0 1px 2px #000;
+        margin-bottom: 6px;
+    }
+
+    /* Таблица участников боя */
+    .res-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 10px;
+    }
+    .res-table th {
+        font-size: 13px;
+        font-weight: 600;
+        color: #cbd5e1;
+        padding: 5px 6px;
+        background: rgba(255, 255, 255, 0.05);
+        border-bottom: 1px solid rgba(181, 141, 61, 0.35);
+    }
+    .res-table th:first-child,
+    .res-table td:first-child {
+        text-align: left;
+    }
+    .res-table th:not(:first-child),
+    .res-table td:not(:first-child) {
+        text-align: center;
+        width: 68px;
+        border-left: 1px solid rgba(181, 141, 61, 0.35);
+    }
+    .res-table td {
+        padding: 8px 6px;
+        font-size: 15px;
+        font-weight: 700;
+        color: #f8fafc;
+        text-shadow: 0 1px 2px #000;
+    }
+
+    /* Декоративный разделитель с ромбиками */
+    .res-divider {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        margin: 8px 0 14px;
+    }
+    .res-divider::before,
+    .res-divider::after {
+        content: "";
+        flex: 1;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, #b58d3d, transparent);
+    }
+    .res-divider span {
+        width: 6px;
+        height: 6px;
+        border: 1px solid #fceabb;
+        transform: rotate(45deg);
+        background: #16263e;
+    }
+
+    /* Блок трофеев */
+    .res-trophies-title {
+        font-size: 16px;
+        font-weight: 700;
+        color: #84cc16;
+        text-shadow: 0 1px 2px #000;
+        margin-bottom: 8px;
+    }
+    .res-trophies-list {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 14px;
+    }
+    .trophy-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 16px;
+        font-weight: 700;
+        color: #f8fafc;
+        text-shadow: 0 1px 2px #000;
+    }
+    .coin-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 35% 35%, #fef08a 0%, #eab308 55%, #a16207 100%);
+        border: 1.5px solid #fef9c3;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+        font-size: 12px;
+        color: #713f12;
+    }
+
+    /* Кнопка Далее */
+    .res-btn-next {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        min-height: 52px;
+        padding: 10px 36px;
+        background: linear-gradient(180deg, #1b2d4a 0%, #0d1729 50%, #13223b 100%);
+        border: 2px solid #5a6778;
+        border-radius: 6px;
+        box-shadow:
+            0 4px 10px rgba(0, 0, 0, 0.85),
+            inset 0 0 0 1.5px #b58d3d,
+            inset 0 1px 6px rgba(252, 234, 187, 0.25);
+        color: #fceabb;
+        font-size: 18px;
+        font-weight: 700;
+        text-decoration: none;
+        text-shadow: 0 2px 3px #000;
+        cursor: pointer;
+        box-sizing: border-box;
+        transition: filter 0.15s ease, transform 0.12s ease;
+    }
+    .res-btn-next:hover {
+        filter: brightness(1.15);
+        box-shadow: 0 0 14px rgba(252, 234, 187, 0.4), inset 0 0 0 1.5px #fceabb;
+    }
+    .res-btn-next:active {
+        transform: scale(0.98);
+    }
+</style>
+
+<div class="res-wrapper">
+    <!-- Заголовок -->
+    <div class="res-header">-Результаты боя-</div>
+
+    <!-- Основная карточка -->
+    <div class="res-board">
+        <span class="rivet tl"></span>
+        <span class="rivet tr"></span>
+        <span class="rivet bl"></span>
+        <span class="rivet br"></span>
+
+        <!-- Победители -->
+        <div class="res-section-title">Победители:</div>
+        <table class="res-table">
+            <thead>
+                <tr>
+                    <th>Имя</th>
+                    <th>Урон</th>
+                    <th>Опыт</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for w in winners %}
+                <tr>
+                    <td>{{ w.name }}</td>
+                    <td>{{ w.damage }}</td>
+                    <td>{{ w.exp }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <div class="res-divider"><span></span><span></span><span></span></div>
+
+        <!-- Побежденные -->
+        <div class="res-section-title">Побежденные:</div>
+        <table class="res-table">
+            <thead>
+                <tr>
+                    <th>Имя</th>
+                    <th>Урон</th>
+                    <th>Опыт</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for l in losers %}
+                <tr>
+                    <td>{{ l.name }}</td>
+                    <td>{{ l.damage }}</td>
+                    <td>{{ l.exp }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <div class="res-divider"><span></span><span></span><span></span></div>
+
+        <!-- Трофеи -->
+        <div class="res-trophies-title">Трофеи:</div>
+        <div class="res-trophies-list">
+            {% if silver_reward %}
+            <div class="trophy-item">
+                <span class="coin-icon">🪙</span>
+                <span>{{ silver_reward }}</span>
+            </div>
+            {% endif %}
+
+            {% if gold_reward %}
+            <div class="trophy-item">
+                <span class="coin-icon">👑</span>
+                <span>{{ gold_reward }} зол.</span>
+            </div>
+            {% endif %}
+
+            {% if rubin_reward %}
+            <div class="trophy-item">
+                <span>💎 {{ rubin_reward }}</span>
+            </div>
+            {% endif %}
+
+            {% if drop_item %}
+            <div class="trophy-item" style="color:#fceabb">
+                <span>🎁 {{ drop_item }}</span>
+            </div>
+            {% endif %}
+
+            {% if not silver_reward and not gold_reward and not rubin_reward and not drop_item %}
+            <div class="trophy-item" style="color:#94a3b8;font-size:14px">Нет трофеев</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Кнопка возврата -->
+    <a href="{{ next_url|default('/game') }}" class="res-btn-next">Далее</a>
+</div>
+{% endblock %}
