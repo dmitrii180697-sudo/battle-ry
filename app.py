@@ -450,8 +450,8 @@ def vals(p):
             return int(p["level"]), int(p["hp"]), int(p["rubin"]), int(p["gold"]), int(p["silver"])
     except: return (1, 20, 0, 15, 50)
 
-def add_win(uid):
-    try:
+ add_win(uid):
+    try:def
         rg = session.get("reward_g", 0); rs = session.get("reward_s", 0); rr = session.get("reward_r", 0)
         f = get_fight_db(uid)
         if f:
@@ -478,7 +478,20 @@ def add_win(uid):
             add_r = add_r + bonus_r           # 10 + 5 = 15
             add_g = add_g + bonus_g           # 10 + 5 = 15
             session["last_reward_text"] = f"👑 Премиум бонус!<br>Опыт: {base_exp}+{bonus_exp}<br>Рубины: {int(rr)}+{bonus_r} 💎<br>Золото: {int(rg)}+{bonus_g} 🪙"
-
+            
+      # === ДЛЯ ЭКРАНА РЕЗУЛЬТАТОВ ===
+        try:
+            pname = (p.get("name") if p else "Герой") or "Герой"
+            ename = (f.get("enemy") if f else "Враг") or "Враг"
+            session["battle_result"] = {
+                "winners": [{"name": pname, "damage": int(f.get("player_damage", 0) or 0), "exp": int(add_exp)}],
+                "losers": [{"name": ename, "damage": int(f.get("enemy_damage", 0) or 0), "exp": 0}],
+                "silver": int(add_s),
+                "gold": int(add_g),
+                "rubin": int(add_r),
+                "drop": ""
+            }
+        except: pass
         conn = get_db(); cur = conn.cursor()
         if DATABASE_URL:
             cur.execute("UPDATE players SET wins=COALESCE(wins,0)+1, gold=COALESCE(gold,0)+%s, silver=COALESCE(silver,0)+%s, rubin=COALESCE(rubin,0)+%s, exp=COALESCE(exp,0)+%s WHERE id=%s",(add_g, add_s, add_r, add_exp, uid))
@@ -496,6 +509,22 @@ def add_win(uid):
         conn.commit(); cur.close(); conn.close(); convert_silver(uid)
         clear_fight_db(uid)
     except Exception as e: print(f"add_win error {e}")
+
+@app.route('/battle_result')
+def battle_result():
+    if "uid" not in session:
+        return redirect('/game')
+    d = session.get("battle_result")
+    if not d:
+        return redirect('/game')
+    return render_template('battle_result.html',
+        winners=d.get("winners", []),
+        losers=d.get("losers", []),
+        silver_reward=d.get("silver", 0),
+        gold_reward=d.get("gold", 0),
+        rubin_reward=d.get("rubin", 0),
+        drop_item=d.get("drop", ""),
+        next_url='/game')
 
 def add_loss(uid):
     try:
