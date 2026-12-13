@@ -1,32 +1,5 @@
 {
-  "warrior": {
-    "name": "Древний воин",
-    "img": "ancient_warrior.png",
-    "hp": 20,
-    "dmg": [2, 4],
-    "gold": 2,
-    "silver": 10,
-    "rubin": 0,
-    "location": "lager"
-  },
-  "beast": {
-    "name": "Дух зверя",
-    "img": "spirit_wolf_left.png",
-    "hp": 100,
-    "dmg": [4, 7],
-    "gold": 5,
-    "silver": 20,
-    "rubin": 1,
-    "location": "lager"
-  },
-  "wolf": {
-    "name": "Волк",
-    "img": "spirit_wolf_left.png",
-    "hp": 10,
-    "dmg": [3, 6],
-    "gold": 4,
-    "silver": 15,
-    "rubin": 0,
-    "location": "les"
-  }
+  "warrior": {"name": "Древний воин", "img": "ancient_warrior.png", "hp": 200, "damage": 12, "accuracy": 100, "armor": 5, "evasion": 8, "stun": 5, "gold": 2, "silver": 10, "rubin": 0, "exp": 50, "location": "lager"},
+  "beast": {"name": "Дух зверя", "img": "spirit_wolf_left.png", "hp": 300, "damage": 18, "accuracy": 105, "armor": 8, "evasion": 12, "stun": 8, "gold": 5, "silver": 20, "rubin": 1, "exp": 80, "location": "lager"},
+  "wolf": {"name": "Волк", "img": "spirit_wolf_left.png", "hp": 150, "damage": 10, "accuracy": 110, "armor": 3, "evasion": 15, "stun": 5, "gold": 4, "silver": 15, "rubin": 0, "exp": 40, "location": "les"}
 }

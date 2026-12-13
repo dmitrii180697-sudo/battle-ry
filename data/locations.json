@@ -1,9 +1,9 @@
 {
-  "lager": {"name": "🏕️ Лагерь", "desc": "Безопасное место", "theme": "lager"},
-  "promysel": {"name": "🌲 Промысел", "desc": "Охота на монстров", "theme": "forest"},
-  "les": {"name": "🌲 Лес", "desc": "Тёмный лес", "theme": "les"},
-  "peshera": {"name": "🕳️ Пещера", "desc": "Тёмная пещера", "theme": "cave"},
-  "zastava": {"name": "🛡️ Застава", "desc": "Граница", "theme": "zastava"},
-  "oboz": {"name": "🚛 Обоз", "desc": "Торговый обоз", "theme": "oboz"},
-  "hram voina": {"name": "⛪ Храм Войны", "desc": "Святилище воинов", "theme": "hram"}
+  "lager": {"name": "🏕️ Лагерь", "desc": "Безопасное место", "theme": "lager", "min_level": 1},
+  "oboz": {"name": "🚛 Обоз", "desc": "Торговый обоз", "theme": "oboz", "min_level": 1},
+  "les": {"name": "🌲 Лес", "desc": "Тёмный лес", "theme": "les", "min_level": 5},
+  "promysel": {"name": "🌲 Промысел", "desc": "Охота на монстров", "theme": "forest", "min_level": 1},
+  "peshera": {"name": "🕳️ Пещера", "desc": "Тёмная пещера", "theme": "cave", "min_level": 10},
+  "zastava": {"name": "🛡️ Застава", "desc": "Граница", "theme": "zastava", "min_level": 1},
+  "hram voina": {"name": "⛪ Храм Войны", "desc": "Святилище воинов", "theme": "hram", "min_level": 15}
 }
