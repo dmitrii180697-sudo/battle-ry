@@ -2,8 +2,8 @@ import os, random, json, time, re
 # pyright: reportMissingImports=false
 from flask import Flask, request, send_from_directory, session, redirect, jsonify, render_template_string, render_template
 try:
-    import psycopg2
-    from psycopg2.extras import RealDictCursor
+    import psycopg2  # pyright: ignore[reportMissingImports, reportMissingModuleSource]
+    from psycopg2.extras import RealDictCursor  # pyright: ignore[reportMissingImports, reportMissingModuleSource]
 except ImportError:
     psycopg2 = None
     RealDictCursor = None
@@ -611,6 +611,41 @@ item_modal = """
   </div>
 </div>
 """
+
+# Инициализация до render_page; полные стили назначаются ниже при загрузке модуля.
+BASE_CSS = """
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<style>
+*{box-sizing:border-box}
+html,body{width:100%;overflow-x:hidden}
+body{margin:0;background:#2b2218;font-family:Arial;-webkit-text-size-adjust:100%}
+.wrap{width:100%;max-width:480px;margin:0 auto;min-height:100dvh;background:#e8d6a8;padding-bottom:90px}
+.btn-orange{display:block;width:90%;margin:10px auto;background:linear-gradient(#ffb84d,#ff8c00);border:2px solid #5a3e22;border-radius:6px;padding:12px;text-align:center;font-weight:bold;font-size:18px;color:#3d2817;text-decoration:none;cursor:pointer}
+input,select{width:100%;padding:10px;margin:5px 0;border:2px solid #8a6a3d;border-radius:8px;background:#fdf6c8}
+.player-card{display:flex;gap:12px;align-items:center;background:#fdf6c8;border:2px solid #8a6a3d;border-radius:12px;padding:10px;margin:8px 0;color:#3d2817;text-decoration:none}
+.player-card img{width:52px;height:52px;object-fit:cover;border-radius:50%;border:2px solid #c9a45c;background:#fff}
+</style>
+"""
+MENU_HTML = """
+<div class="bottom-sheet-overlay" id="sheetOverlay" onclick="closeMenu()"></div>
+<div class="bottom-sheet" id="bottomSheet">
+  <div class="sheet-handle"></div>
+  <div class="sheet-grid">
+    <a href="/shop" class="sheet-item">🛒 Магазин</a>
+    <a href="/bank" class="sheet-item">🏦 Банк</a>
+    <a href="/clan" class="sheet-item">🛡️ Клан</a>
+    <a href="/alliance" class="sheet-item">🤝 Альянс</a>
+    <a href="/top" class="sheet-item">🏆 Топ</a>
+    <a href="/quests" class="sheet-item">📜 Задания</a>
+    <a href="/online" class="sheet-item">🟢 Онлайн</a>
+    <a href="/hero" class="sheet-item">👤 Персонаж</a>
+    </div>
+  <button onclick="closeMenu()" style="width:100%;margin-top:12px;padding:10px;background:#5a3e22;color:#e8d6a8;border:0;border-radius:8px;font-weight:bold">Закрыть</button>
+</div>
+"""
+item_modal = ""
+
+
 def render_page(inner_html, show_menu=True):
     menu = MENU_HTML if show_menu else ""
     return render_template_string(BASE_CSS + inner_html + menu + item_modal)
