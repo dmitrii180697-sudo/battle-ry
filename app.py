@@ -20,12 +20,12 @@ XP_TABLE = [0, 0, 100, 300, 700, 1400, 2600, 4600, 7900, 13300, 22100, 36400, 59
 MAX_LVL = 21
 ADMIN_LOGIN = "admin"
 
-# --- ADMIN BLUEPRINT ---
 try:
     from admin import admin_bp
     app.register_blueprint(admin_bp)
+    print("ADMIN OK")
 except Exception as e:
-    print(f"Admin blueprint not loaded: {e}")
+    print(f"Admin blueprint NOT loaded: {e}")
 
 def get_lvl_by_xp(xp):
     lvl = 1
@@ -45,7 +45,15 @@ def save_json(name, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f: json.dump(data, f, ensure_ascii=False, indent=2)
 
-LOCATIONS = load_json("locations")
+LOCATIONS = load_json("locations") or {
+  "lager": {"name": "🏕️ Лагерь", "desc": "Безопасное место", "theme": "lager", "min_level": 1},
+  "oboz": {"name": "🚛 Обоз", "desc": "Торговый обоз", "theme": "oboz", "min_level": 1},
+  "les": {"name": "🌲 Лес", "desc": "Тёмный лес", "theme": "les", "min_level": 5},
+  "promysel": {"name": "🌲 Промысел", "desc": "Охота", "theme": "forest", "min_level": 1},
+  "peshera": {"name": "🕳️ Пещера", "desc": "Тёмная пещера", "theme": "cave", "min_level": 10},
+  "zastava": {"name": "🛡️ Застава", "desc": "Граница", "theme": "zastava", "min_level": 1},
+  "hram voina": {"name": "⛪ Храм Войны", "desc": "Святилище", "theme": "hram", "min_level": 15}
+}
 DEFAULT_MONSTERS = load_json("monsters") or {
     "warrior": {"name": "Древний воин", "img": "ancient_warrior.png", "hp": 200, "damage": 12, "accuracy": 100, "armor": 5, "evasion": 8, "stun": 5, "gold": 2, "silver": 10, "rubin": 0, "exp": 50, "location": "lager"},
     "wolf": {"name": "Волк", "img": "spirit_wolf_left.png", "hp": 150, "damage": 10, "accuracy": 110, "armor": 3, "evasion": 15, "stun": 5, "gold": 4, "silver": 15, "rubin": 0, "exp": 40, "location": "les"},
@@ -61,7 +69,9 @@ def get_db():
 
 def premium_left(premium_until):
     if not premium_until: return None
-    if isinstance(premium_until, str): premium_until = datetime.fromisoformat(premium_until)
+    if isinstance(premium_until, str):
+        try: premium_until = datetime.fromisoformat(premium_until)
+        except: return None
     now = datetime.now(timezone.utc)
     if premium_until.tzinfo is None: premium_until = premium_until.replace(tzinfo=timezone.utc)
     diff = int((premium_until - now).total_seconds())
@@ -155,17 +165,22 @@ def apply_offline_damage(uid, fight):
     fight["_offline_dmg"] = dmg_total; fight["_offline_hits"] = hits
     return fight
 
+# ===== ИСПРАВЛЕННЫЙ before_request — НЕ БЛОКИРУЕТ КНОПКИ =====
 @app.before_request
 def block_exit_during_fight():
-    allowed = {"static_files", "fight", "fight_battle", "root", "login", "reg", None}
     if request.path.startswith("/static/"): return None
     if request.path.startswith("/admin"): return None
+    if request.path.startswith("/api/"): return None
+    if request.path in ["/", "/login", "/reg", "/logout", "/fight", "/fight_battle", "/battle_result", "/battle"]:
+        return None
     if "uid" not in session: return None
-    if request.endpoint in allowed: return None
-    if request.endpoint and request.endpoint.startswith("admin"): return None
-    f = get_fight_db(session.get("uid"))
-    if f and int(f.get("enemy_hp", 1)) > 0 and int(f.get("my_hp", 1)) > 0:
-        return redirect("/fight_battle")
+    # ВАЖНО: POST никогда не блокируем — иначе Купить / Надеть / Выдать не работают
+    if request.method == "POST": return None
+    # Только GET-переходы во время живого боя
+    if request.endpoint in ["game", "map_page", "promysel", "go_loc", "shop", "shop_cat", "hero", "hero_equipment", "hero_equipment_slot", "top", "online", "quests", "chat_page", "bank", "pvp", "clan", "alliance", "premium", "player_view"]:
+        f = get_fight_db(session.get("uid"))
+        if f and int(f.get("enemy_hp", 1)) > 0 and int(f.get("my_hp", 1)) > 0:
+            return redirect("/fight_battle")
     return None
 
 def get_monsters():
@@ -237,6 +252,7 @@ def get_slot(it):
     if it.get("slot"): return it["slot"]
     cat = it.get("cat",""); name = it.get("name","").lower()
     if cat == "weapon": return "weapon"
+    if cat == "shield": return "shield"
     if "щит" in name: return "shield"
     if "шлем" in name or "каска" in name: return "helmet"
     if "перчат" in name: return "gloves"
@@ -244,17 +260,24 @@ def get_slot(it):
     if "ботин" in name or "сапог" in name or "обув" in name: return "boots"
     if cat == "amulet": return "amulet"
     if "кольцо" in name: return "ring"
+    if cat == "ring": return "ring"
     if cat == "potion": return "elixir"
+    if "зелье" in name or "эликсир" in name: return "elixir"
     return "misc"
 
-# 7 СТАТОВ ГЕРОЯ: урон, точность, броня, уворот, оглушение, хп, блок
 def total_stats(p):
     eq = get_eq(p)
     bonus = {"damage":0, "accuracy":0, "armor":0, "dodge":0, "block":0, "hp":0, "stun":0}
     for slot, item_id in eq.items():
         it = find_item_by_id(item_id)
         if it:
-            for k in bonus: bonus[k] += int(it.get(k) or it.get("health") if k=="hp" else it.get(k) or 0)
+            bonus["damage"] += int(it.get("damage") or 0)
+            bonus["accuracy"] += int(it.get("accuracy") or 0)
+            bonus["armor"] += int(it.get("armor") or 0)
+            bonus["dodge"] += int(it.get("dodge") or 0)
+            bonus["block"] += int(it.get("block") or 0)
+            bonus["hp"] += int(it.get("hp") or it.get("health") or 0)
+            bonus["stun"] += int(it.get("stun") or 0)
     return bonus
 
 def is_admin():
@@ -313,7 +336,6 @@ def add_loss(uid):
 
 BASE_CSS = """<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><style>*{box-sizing:border-box}body{margin:0;background:#0f2118;font-family:Arial}.wrap{width:100%;max-width:480px;margin:0 auto;min-height:100dvh;background:#12261a;padding-bottom:90px}.btn-orange{display:block;width:90%;margin:10px auto;background:linear-gradient(#ffb84d,#ff8c00);border:2px solid #5a3e22;border-radius:6px;padding:12px;text-align:center;font-weight:bold;font-size:18px;color:#3d2817;text-decoration:none;cursor:pointer}input,select{width:100%;padding:10px;margin:5px 0;border:2px solid #8a6a3d;border-radius:8px;background:#fdf6c8}.player-card{display:flex;gap:12px;align-items:center;background:#fdf6c8;border:2px solid #8a6a3d;border-radius:12px;padding:10px;margin:8px 0;color:#3d2817;text-decoration:none}.player-card img{width:52px;height:52px;object-fit:cover;border-radius:50%;border:2px solid #c9a45c;background:#fff}</style>"""
 MENU_HTML = """<div style="text-align:center;padding:10px"><a href="/game" style="color:#fceabb">← На главную</a></div>"""
-item_modal = ""
 def render_page(inner_html, show_menu=True):
     return render_template_string(BASE_CSS + inner_html + (MENU_HTML if show_menu else ""))
 
@@ -360,6 +382,7 @@ def reg():
 
 @app.route("/logout")
 def logout(): session.clear(); return redirect("/")
+
 @app.route("/map")
 def map_page():
     if "uid" not in session: return redirect("/")
@@ -369,6 +392,7 @@ def map_page():
         links += f'<a href="/loc/{code}" style="display:block;background:rgba(8,30,55,.92);border:2px solid #3aa0ff;padding:16px;color:#fff;text-decoration:none;font-size:20px;font-weight:bold;border-radius:8px;margin-bottom:10px">{info["name"]}</a>'
     return render_page(f'<div style="max-width:480px;margin:0 auto;padding:10px"><h3 style="color:#fff;text-align:center">📍 КАРТА МИРА</h3>{links}<a href="/game" class="btn-orange">← Вернуться</a></div>', True)
 
+# ===== ГЛАВНАЯ — ВСЕ КНОПКИ ВОССТАНОВЛЕНЫ =====
 @app.route("/game")
 def game():
     if "uid" not in session: return redirect("/")
@@ -378,13 +402,27 @@ def game():
     loc_title = LOCATIONS.get(current, {}).get("name", "🏕️ Лагерь")
     lvl_exp = XP_TABLE[MAX_LVL] if l >= MAX_LVL else XP_TABLE[l+1]
     exp_per = 100 if l >= MAX_LVL else max(0, min(100, int((exp - XP_TABLE[l]) * 100 / max(1, (XP_TABLE[l+1] - XP_TABLE[l])))))
-    admin_btn = '<a href="/admin" style="display:block;background:linear-gradient(#ff0000,#8b0000);color:#fff;text-align:center;padding:12px;text-decoration:none;font-weight:900;border-radius:8px;margin:8px 0;border:2px solid gold">👑 АДМИН ПАНЕЛЬ</a><a href="/admin/items" style="display:block;background:#111;color:#ffd700;text-align:center;padding:10px;text-decoration:none;font-weight:900;border-radius:8px;margin:8px 0;border:2px solid #ffd700">🛒 АДМИН: ВЕЩИ</a>' if is_admin() else ""
+    admin_btn = '<a href="/admin" style="display:block;background:linear-gradient(#ff0000,#8b0000);color:#fff;text-align:center;padding:12px;text-decoration:none;font-weight:900;border-radius:8px;margin:8px 0;border:2px solid gold">👑 АДМИН ПАНЕЛЬ</a><a href="/admin/items" style="display:block;background:#111;color:#ffd700;text-align:center;padding:10px;text-decoration:none;font-weight:900;border-radius:8px;margin:8px 0;border:2px solid #ffd700">🛒 АДМИН: ВЕЩИ</a><a href="/admin/players" style="display:block;background:#111;color:#fff;text-align:center;padding:10px;text-decoration:none;font-weight:900;border-radius:8px;margin:8px 0;border:2px solid #fff">👥 АДМИН: ИГРОКИ</a><a href="/admin/monsters" style="display:block;background:#111;color:#ff9c9c;text-align:center;padding:10px;text-decoration:none;font-weight:900;border-radius:8px;margin:8px 0;border:2px solid #ff9c9c">👹 АДМИН: МОНСТРЫ</a>' if is_admin() else ""
     html = f'''<div style="max-width:480px;margin:0 auto;min-height:100vh;padding:10px"><div style="background:rgba(8,30,55,.9);border:2px solid #4a7ba6;padding:8px;text-align:center;color:#fff;font-weight:900;font-size:22px;border-radius:8px">BATTLE</div>{admin_btn}
     <div style="margin-top:8px;background:rgba(8,30,55,.88);border:2px solid #4a7ba6;padding:8px;display:flex;justify-content:space-around;font-weight:900;color:#fff;font-size:18px;border-radius:8px"><span>💎 {r}</span><span>🪙 {s}</span><span>🟡 {g}</span></div>
     <div style="margin-top:8px;background:rgba(8,30,55,.88);border:2px solid #4a7ba6;padding:8px 12px;display:flex;align-items:center;gap:10px;color:#fff;border-radius:8px"><div style="background:linear-gradient(#e8c268,#9a741f);width:42px;height:48px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:22px">{l}</div><div style="flex:1"><div style="font-weight:800">{nick} • {exp}/{lvl_exp}</div><div style="height:8px;background:#0a1a2a;border-radius:10px;margin-top:4px;overflow:hidden"><div style="width:{exp_per}%;height:100%;background:#7ab8ff"></div></div></div></div>
-    <div style="flex:1;display:flex;justify-content:space-between;gap:8px;margin:14px 0"><div style="display:flex;flex-direction:column;gap:10px;width:104px"><a href="/top" style="background:#0a2642;border:2px solid #4a7ba6;color:#fff;text-decoration:none;text-align:center;padding:10px;border-radius:6px">🏆<br>Топ</a><a href="/clan" style="background:#0a2642;border:2px solid #4a7ba6;color:#fff;text-decoration:none;text-align:center;padding:10px;border-radius:6px">👥<br>Клан</a><a href="/shop" style="background:#0a2642;border:2px solid #4a7ba6;color:#fff;text-decoration:none;text-align:center;padding:10px;border-radius:6px">🛒<br>Магазин</a><a href="/bank" style="background:#0a2642;border:2px solid #4a7ba6;color:#fff;text-decoration:none;text-align:center;padding:10px;border-radius:6px">🏦<br>Банк</a></div>
+    <div style="flex:1;display:flex;justify-content:space-between;gap:8px;margin:14px 0">
+    <div style="display:flex;flex-direction:column;gap:10px;width:104px">
+        <a href="/top" style="background:#0a2642;border:2px solid #4a7ba6;color:#fff;text-decoration:none;text-align:center;padding:10px;border-radius:6px">🏆<br>Топ</a>
+        <a href="/clan" style="background:#0a2642;border:2px solid #4a7ba6;color:#fff;text-decoration:none;text-align:center;padding:10px;border-radius:6px">👥<br>Клан</a>
+        <a href="/alliance" style="background:#0a2642;border:2px solid #4a7ba6;color:#fff;text-decoration:none;text-align:center;padding:10px;border-radius:6px">🤝<br>Альянс</a>
+        <a href="/shop" style="background:#0a2642;border:2px solid #4a7ba6;color:#fff;text-decoration:none;text-align:center;padding:10px;border-radius:6px">🛒<br>Магазин</a>
+        <a href="/bank" style="background:#0a2642;border:2px solid #4a7ba6;color:#fff;text-decoration:none;text-align:center;padding:10px;border-radius:6px">🏦<br>Банк</a>
+    </div>
     <div style="flex:1;text-align:center"><div style="background:rgba(8,30,55,.92);border:2px solid #4a7ba6;padding:14px;border-radius:12px"><b style="color:#f5d98a">Текущая зона</b><div style="font-size:24px;font-weight:bold;color:#fff;margin:10px 0">{loc_title}</div></div></div>
-    <div style="display:flex;flex-direction:column;gap:10px;width:104px"><a href="/quests" style="background:#0a2642;border:2px solid #4a7ba6;color:#fff;text-decoration:none;text-align:center;padding:10px;border-radius:6px">📜<br>Квесты</a><a href="/online" style="background:#0a2642;border:2px solid #4a7ba6;color:#fff;text-decoration:none;text-align:center;padding:10px;border-radius:6px">🟢<br>Онлайн</a><a href="/premium" style="background:#0a2642;border:2px solid #4a7ba6;color:#fff;text-decoration:none;text-align:center;padding:10px;border-radius:6px">⭐<br>Премиум</a><a href="/chat" style="background:#0a2642;border:2px solid #4a7ba6;color:#fff;text-decoration:none;text-align:center;padding:10px;border-radius:6px">💬<br>Чат</a><a href="/logout" style="background:#0a2642;border:2px solid #4a7ba6;color:#fff;text-decoration:none;text-align:center;padding:10px;border-radius:6px">🚪<br>Выход</a><a href="/pvp" style="background:#0a2642;border:2px solid #4a7ba6;color:#fff;text-decoration:none;text-align:center;padding:10px;border-radius:6px">⚔️<br>PVP</a></div></div>
+    <div style="display:flex;flex-direction:column;gap:10px;width:104px">
+        <a href="/quests" style="background:#0a2642;border:2px solid #4a7ba6;color:#fff;text-decoration:none;text-align:center;padding:10px;border-radius:6px">📜<br>Квесты</a>
+        <a href="/online" style="background:#0a2642;border:2px solid #4a7ba6;color:#fff;text-decoration:none;text-align:center;padding:10px;border-radius:6px">🟢<br>Онлайн</a>
+        <a href="/premium" style="background:#0a2642;border:2px solid #4a7ba6;color:#fff;text-decoration:none;text-align:center;padding:10px;border-radius:6px">⭐<br>Премиум</a>
+        <a href="/chat" style="background:#0a2642;border:2px solid #4a7ba6;color:#fff;text-decoration:none;text-align:center;padding:10px;border-radius:6px">💬<br>Чат</a>
+        <a href="/logout" style="background:#0a2642;border:2px solid #4a7ba6;color:#fff;text-decoration:none;text-align:center;padding:10px;border-radius:6px">🚪<br>Выход</a>
+        <a href="/pvp" style="background:#0a2642;border:2px solid #4a7ba6;color:#fff;text-decoration:none;text-align:center;padding:10px;border-radius:6px">⚔️<br>PVP</a>
+    </div></div>
     <div style="display:flex;gap:10px"><a href="/promysel" style="flex:1;background:#0a2642;border:2px solid #4a7ba6;color:#fff;text-decoration:none;text-align:center;padding:12px;border-radius:8px">🌲<br>Промысел</a><a href="/map" style="flex:2;background:linear-gradient(#1a3a5a,#0a1e35);border:2px solid #e8c268;color:#f5e6b0;text-decoration:none;text-align:center;padding:12px;font-weight:900;font-size:22px;border-radius:8px">📍 КАРТА</a><a href="/hero" style="flex:1;background:#0a2642;border:2px solid #4a7ba6;color:#fff;text-decoration:none;text-align:center;padding:12px;border-radius:8px">👤<br>Герой</a></div></div>'''
     return render_page(html, False)
 
@@ -419,7 +457,6 @@ def fight(monster):
     if existing and int(existing.get("enemy_hp", 0)) > 0 and int(existing.get("my_hp", 0)) > 0: return redirect("/fight_battle")
     MONSTERS = get_monsters(); p = get_player(session["uid"]); l, h, r, g, s_ = vals(p)
     cfg = MONSTERS.get(monster, MONSTERS["warrior"])
-    # Новые статы монстра: damage / accuracy / armor / evasion / stun / hp
     save_fight_db(session["uid"], {"enemy": monster, "enemy_hp": cfg.get("hp", 20), "enemy_max": cfg.get("hp", 20), "enemy_dmg_min": cfg.get("damage", 10), "enemy_dmg_max": cfg.get("damage", 10), "enemy_img": cfg.get("img", "ancient_warrior.png"), "enemy_name": cfg["name"], "my_hp": h, "hit_count": 0, "super_used": 0, "super_hits": 0, "shield_active": False, "reward_g": cfg.get("gold", 2), "reward_s": cfg.get("silver", 10), "reward_r": cfg.get("rubin", 0), "last_seen": int(time.time())})
     session["battle_state"] = {"razgon": 1.0, "hits": 0, "armor_broken": 0, "armor_broken_turns": 0}
     session["enemy_type"] = cfg["name"]; session["enemy_hp"] = cfg.get("hp", 20); session["enemy_max"] = cfg.get("hp", 20)
@@ -444,7 +481,6 @@ def fight_battle():
         if m == "run": return jsonify({"status": "blocked", "msg": "⛔ Из боя нельзя выйти!", "enemy_hp": int(f["enemy_hp"]), "my_hp": int(f["my_hp"]), "finished": False})
         cur_my = int(f["my_hp"]); cur_en = int(f["enemy_hp"]); hit_cnt = int(f.get("hit_count",0)); super_used = int(f.get("super_used",0)); super_hits = int(f.get("super_hits",0))
         st = total_stats(p)
-        # Герой: 7 статов
         p_toch = 100 + int(st.get("accuracy", 0)); p_block = int(st.get("block", 0)) + 5; p_uron = 10 + int(st.get("damage", 0)); p_bron = int(st.get("armor", 0)); p_glush = int(st.get("stun", 0)) + 5; p_uvorot = 10 + int(st.get("dodge", 0))
         MONS = get_monsters(); mcfg = MONS.get(f.get("enemy", "warrior"), {})
         e_toch = int(mcfg.get("accuracy", 100)); e_uron = int(mcfg.get("damage", 10)); e_bron = int(mcfg.get("armor", 0)); e_glush = int(mcfg.get("stun", 5)); e_uvorot = int(mcfg.get("evasion", 10))
@@ -453,7 +489,6 @@ def fight_battle():
         def enemy_hit():
             nonlocal cur_my
             if f.get("shield_active"): f["shield_active"] = False; return 0
-            # Монстр бьёт героя через engine
             a = {"damage": e_uron, "accuracy": e_toch, "armor": e_bron, "evasion": e_uvorot, "stun": e_glush, "hp": cur_en}
             d = {"damage": p_uron, "accuracy": p_toch, "armor": p_bron, "evasion": p_uvorot, "stun": p_glush, "block": p_block, "hp": cur_my}
             s2 = {"razgon": 1.0, "hits": 0, "armor_broken": 0}
@@ -530,8 +565,8 @@ def chat_check(uid, text):
 def chat_page():
     if "uid" not in session: return redirect("/")
     p = get_player(session["uid"]); nick = p.get("name","Воин")
-    html = f'''<div class="wrap" style="padding:10px"><h2 style="text-align:center;color:#fff">💬 ЧАТ — {nick}</h2><div id="chatBox" style="background:#fdf6c8;border-radius:10px;padding:10px;min-height:320px">Загрузка...</div><div style="display:flex;gap:6px;margin-top:8px"><input id="chatInput" placeholder="Написать..." style="flex:1"><button onclick="sendChat()" style="padding:12px">➤</button></div><a href="/game" class="btn-orange">← На главную</a></div>
-    <script>let curTab='all';async function loadChat(){{let r=await fetch('/api/chat?tab='+curTab);let d=await r.json();let b=document.getElementById('chatBox');b.innerHTML=d.length?d.map(m=>`<div><b>${{m.name}}</b> <small>${{m.time}}</small><br>${{m.text}}</div>`).join(''):'<p>Пока пусто</p>';}}async function sendChat(){{let i=document.getElementById('chatInput');let t=i.value.trim();if(!t)return;let r=await fetch('/api/chat',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{tab:curTab,text:t}})}});let d=await r.json();if(!d.ok){{alert(d.msg);return;}}i.value='';loadChat();}}setInterval(loadChat,3000);loadChat();</script>'''
+    html = f'''<div class="wrap" style="padding:10px"><h2 style="text-align:center;color:#fff">💬 ЧАТ — {nick}</h2><div style="display:flex;gap:6px"><button onclick="setTab('all')" style="flex:1;padding:8px">Все</button><button onclick="setTab('clan')" style="flex:1;padding:8px">Клан</button><button onclick="setTab('trade')" style="flex:1;padding:8px">Торговля</button></div><div id="chatBox" style="background:#fdf6c8;border-radius:10px;padding:10px;min-height:320px;margin-top:8px">Загрузка...</div><div style="display:flex;gap:6px;margin-top:8px"><input id="chatInput" placeholder="Написать..." style="flex:1"><button onclick="sendChat()" style="padding:12px">➤</button></div><a href="/game" class="btn-orange">← На главную</a></div>
+    <script>let curTab='all';function setTab(t){{curTab=t;loadChat();}}async function loadChat(){{let r=await fetch('/api/chat?tab='+curTab);let d=await r.json();let b=document.getElementById('chatBox');b.innerHTML=d.length?d.map(m=>`<div><b>${{m.name}}</b> <small>${{m.time}}</small><br>${{m.text}}</div>`).join(''):'<p>Пока пусто</p>';}}async function sendChat(){{let i=document.getElementById('chatInput');let t=i.value.trim();if(!t)return;let r=await fetch('/api/chat',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{tab:curTab,text:t}})}});let d=await r.json();if(!d.ok){{alert(d.msg);return;}}i.value='';loadChat();}}setInterval(loadChat,3000);loadChat();</script>'''
     return render_page(html, False)
 @app.route("/api/chat", methods=["GET","POST"])
 def api_chat():
@@ -558,12 +593,12 @@ def api_chat():
         conn.commit(); cur.close(); conn.close(); return jsonify({"ok":True})
     except Exception as e: return jsonify({"ok":False,"msg":str(e)})
 
-# --- МАГАЗИН ---
+# --- МАГАЗИН — ВСЕ 8 КАТЕГОРИЙ ВОССТАНОВЛЕНО ---
 @app.route("/shop")
 def shop():
     if "uid" not in session: return redirect("/")
     p = get_player(session["uid"]); l, h, r, g, s = vals(p); cur_loc = session.get("current_loc", "lager"); cur_loc_name = LOCATIONS.get(cur_loc, {}).get("name", "Лагерь")
-    return render_page(f'<div class="wrap" style="padding:12px;text-align:center"><h2 style="color:#fff">🛒 МАГАЗИН — {cur_loc_name}</h2><p style="color:#fff">💎 {r} 🪙 {g} ⚪ {s}</p><a href="/shop/weapon" class="btn-orange">🗡️ Оружие</a><a href="/shop/armor" class="btn-orange">🛡️ Броня</a><a href="/shop/potion" class="btn-orange">🧪 Зелья</a><a href="/shop/amulet" class="btn-orange">🔮 Амулеты</a><a href="/shop/misc" class="btn-orange">📦 Разное</a><a href="/game" class="btn-orange">← На главную</a></div>', False)
+    return render_page(f'<div class="wrap" style="padding:12px;text-align:center"><h2 style="color:#fff">🛒 МАГАЗИН — {cur_loc_name}</h2><p style="color:#fff">💎 {r} 🪙 {g} ⚪ {s}</p><a href="/shop/weapon" class="btn-orange">🗡️ Оружие</a><a href="/shop/armor" class="btn-orange">🛡️ Броня</a><a href="/shop/potion" class="btn-orange">🧪 Зелья</a><a href="/shop/amulet" class="btn-orange">🔮 Амулеты</a><a href="/shop/misc" class="btn-orange">📦 Разное</a><a href="/shop/auction" class="btn-orange">🏆 Аукцион</a><a href="/shop/sell" class="btn-orange">💰 Продать</a><a href="/shop/chars" class="btn-orange">🧝 Персонажи</a><a href="/game" class="btn-orange">← На главную</a></div>', False)
 @app.route("/shop/<cat>")
 def shop_cat(cat):
     if "uid" not in session: return redirect("/")
@@ -571,12 +606,15 @@ def shop_cat(cat):
     names={"weapon":"🗡️ Оружие","armor":"🛡️ Броня","potion":"🧪 Зелья","amulet":"🔮 Амулеты","misc":"📦 Разное","auction":"🏆 Аукцион","sell":"💰 Продать","chars":"🧝 Персонажи"}
     title=names.get(cat,"Магазин"); cur_loc = session.get("current_loc","lager"); shop_data = load_json("shop"); items = [it for it in shop_data.get(cat, []) if not it.get("location") or it.get("location")==cur_loc]
     cards = ""
-    for it in items:
-        price = f'{it.get("gold",0)} 🪙 {it.get("silver",0)} ⚪ {it.get("rubin",0)} 💎'
-        stats = f'⚔️{it.get("damage",0)} 🎯{it.get("accuracy",0)} 🛡️{it.get("armor",0)} 💨{it.get("dodge",0)} 🧱{it.get("block",0)} ❤️{it.get("hp",it.get("health",0))} 💫{it.get("stun",0)}'
-        locked = int(it.get("level",1) or 1) > int(l or 1)
-        btn = f'<button disabled>Нужен {it.get("level")} ур.</button>' if locked else f'<form method="POST" action="/shop/buy/{cat}/{it.get("id")}"><button>Купить</button></form>'
-        cards += f'<div style="background:#fdf6c8;border:2px solid #8a6a3d;border-radius:10px;padding:10px;margin:8px"><b>{it.get("name")}</b><br><small>{it.get("desc","")}</small><br><small>{stats}</small><br><b>{price}</b><br>{btn}</div>'
+    if cat in ["auction","sell","chars"]:
+        cards = '<div style="background:#fdf6c8;border-radius:10px;padding:20px">Раздел скоро откроется! Скоро тут будет аукцион, продажа и персонажи.</div>'
+    else:
+        for it in items:
+            price = f'{it.get("gold",0)} 🪙 {it.get("silver",0)} ⚪ {it.get("rubin",0)} 💎'
+            stats = f'⚔️{it.get("damage",0)} 🎯{it.get("accuracy",0)} 🛡️{it.get("armor",0)} 💨{it.get("dodge",0)} 🧱{it.get("block",0)} ❤️{it.get("hp",it.get("health",0))} 💫{it.get("stun",0)}'
+            locked = int(it.get("level",1) or 1) > int(l or 1)
+            btn = f'<button disabled>Нужен {it.get("level")} ур.</button>' if locked else f'<form method="POST" action="/shop/buy/{cat}/{it.get("id")}"><button style="width:100%;padding:10px;background:#ff8c00;color:#fff;border:0;border-radius:8px;font-weight:900">Купить</button></form>'
+            cards += f'<div style="background:#fdf6c8;border:2px solid #8a6a3d;border-radius:10px;padding:10px;margin:8px;text-align:left"><b>{it.get("name")}</b><br><small>{it.get("desc","")}</small><br><small>{stats}</small><br><b>{price}</b><br>{btn}</div>'
     if not cards: cards = '<p style="color:#fff">В этой локации нет товаров.</p>'
     msg = request.args.get("msg","")
     return render_page(f'<div class="wrap" style="padding:15px;text-align:center"><h2 style="color:#fff">{title}</h2><p style="color:#fff">📍 {LOCATIONS.get(cur_loc,{}).get("name",cur_loc)} • 💎 {r} 🪙 {g} ⚪ {s}</p><p style="color:green">{msg}</p>{cards}<a href="/shop" class="btn-orange">← К магазину</a></div>', True)
@@ -599,7 +637,7 @@ def shop_buy(cat, item_id):
     except Exception as e: return redirect(f"/shop/{cat}?msg=Ошибка: {e}")
     return redirect(f"/shop/{cat}?msg=✅ Куплено: {item.get('name','')}")
 
-# --- ГЕРОЙ ---
+# --- ГЕРОЙ — ВСЕ СЛОТЫ ВОССТАНОВЛЕНО ---
 @app.route("/hero")
 def hero():
     if "uid" not in session: return redirect("/")
@@ -623,7 +661,7 @@ def hero_equipment():
     for slot, icon, name in SLOTS:
         worn=eq.get(slot); worn_it=find_item_by_id(worn) if worn else None
         cnt=sum(1 for e in inv if find_item_by_id(e.get("id") if isinstance(e,dict) else e) and get_slot(find_item_by_id(e.get("id") if isinstance(e,dict) else e))==slot)
-        rows+=f'<a href="/hero/equipment/{slot}" style="text-decoration:none"><div style="display:flex;gap:12px;background:#162c46;border:2px solid #4a7ba6;border-radius:12px;padding:14px;margin-bottom:8px"><div style="font-size:26px">{icon}</div><div style="flex:1;color:#fff"><b>[{cnt}] {name}</b><br><small>{worn_it.get("name") if worn_it else "пусто"}</small></div><div style="color:#e8c268">›</div></div></a>'
+        rows+=f'<a href="/hero/equipment/{slot}" style="text-decoration:none"><div style="display:flex;gap:12px;background:#162c46;border:2px solid #4a7ba6;border-radius:12px;padding:14px;margin-bottom:8px"><div style="font-size:26px">{icon}</div><div style="flex:1;color:#fff"><b>[{cnt}] {name}</b><br><small>{worn_it.get("name") if worn_it else "пусто — нажми чтобы надеть"}</small></div><div style="color:#e8c268">›</div></div></a>'
     return render_page(f'<div style="max-width:480px;margin:0 auto;padding:12px"><h2 style="color:#fff;text-align:center">🧥 СНАРЯЖЕНИЕ</h2>{rows}<a href="/hero" class="btn-orange">← К герою</a></div>', False)
 @app.route("/hero/equipment/<slot>")
 def hero_equipment_slot(slot):
@@ -634,18 +672,18 @@ def hero_equipment_slot(slot):
         iid=e.get("id") if isinstance(e,dict) else e; it=find_item_by_id(iid)
         if not it or get_slot(it)!=slot: continue
         found=True; is_worn=eq.get(slot)==str(iid)
-        cards+=f'<div style="background:#e8d6a8;border-radius:12px;padding:10px;text-align:center"><div style="font-size:36px">{it.get("icon","📦")}</div><b>{it.get("name")}</b><br><small>⚔️{it.get("damage",0)} 🛡️{it.get("armor",0)} 💨{it.get("dodge",0)} 🧱{it.get("block",0)}</small><form method="post" action="{"/unequip/"+slot if is_worn else f"/equip/{slot}/{iid}"}"><button style="width:100%;padding:8px;margin-top:6px">{"Снять" if is_worn else "Надеть"}</button></form></div>'
-    if not found: cards='<p style="color:#fff;text-align:center">Тут пусто. Купи вещь в магазине 🛒</p>'
+        cards+=f'<div style="background:#e8d6a8;border-radius:12px;padding:10px;text-align:center"><div style="font-size:36px">{it.get("icon","📦")}</div><b>{it.get("name")}</b><br><small>⚔️{it.get("damage",0)} 🛡️{it.get("armor",0)} 💨{it.get("dodge",0)} 🧱{it.get("block",0)}</small><form method="post" action="{"/unequip/"+slot if is_worn else f"/equip/{slot}/{iid}"}"><button style="width:100%;padding:8px;margin-top:6px;background:{"#c92a2a;color:#fff" if is_worn else "#2e7d32;color:#fff"};border:0;border-radius:8px;font-weight:900">{"Снять" if is_worn else "Надеть"}</button></form></div>'
+    if not found: cards='<p style="color:#fff;text-align:center">Тут пусто. Купи вещь в магазине 🛒<br><a href="/shop" style="color:#ffd700">→ В магазин</a></p>'
     else: cards=f'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">{cards}</div>'
     return render_page(f'<div style="max-width:480px;margin:0 auto;padding:12px"><h2 style="color:#fff;text-align:center">{slot}</h2>{cards}<a href="/hero/equipment" class="btn-orange">← Снаряжение</a></div>', False)
-@app.route("/equip/<cat>/<item_id>", methods=["POST"])
-def equip(cat, item_id):
+@app.route("/equip/<slot>/<item_id>", methods=["POST"])
+def equip(slot, item_id):
     if "uid" not in session: return redirect("/")
-    p=get_player(session["uid"]); inv=get_inv(p); eq=get_eq(p); eq[cat]=str(item_id); save_inv(session["uid"],inv,eq); return redirect(f"/hero/equipment/{cat}")
-@app.route("/unequip/<cat>", methods=["POST"])
-def unequip(cat):
+    p=get_player(session["uid"]); inv=get_inv(p); eq=get_eq(p); eq[slot]=str(item_id); save_inv(session["uid"],inv,eq); return redirect(f"/hero/equipment/{slot}")
+@app.route("/unequip/<slot>", methods=["POST"])
+def unequip(slot):
     if "uid" not in session: return redirect("/")
-    p=get_player(session["uid"]); inv=get_inv(p); eq=get_eq(p); eq.pop(cat,None); save_inv(session["uid"],inv,eq); return redirect(f"/hero/equipment/{cat}")
+    p=get_player(session["uid"]); inv=get_inv(p); eq=get_eq(p); eq.pop(slot,None); save_inv(session["uid"],inv,eq); return redirect(f"/hero/equipment/{slot}")
 
 @app.route("/player/<int:pid>")
 def player_view(pid):
@@ -676,11 +714,11 @@ def online():
 @app.route("/clan")
 def clan():
     if "uid" not in session: return redirect("/")
-    return render_page('<div class="wrap" style="padding:15px;text-align:center"><h2>🛡️ Клан</h2><div style="background:#fdf6c8;border-radius:10px;padding:20px">Тут скоро будут кланы!</div><a href="/game" class="btn-orange">← На главную</a></div>', True)
+    return render_page('<div class="wrap" style="padding:15px;text-align:center"><h2>🛡️ Клан</h2><div style="background:#fdf6c8;border-radius:10px;padding:20px">Тут скоро будут кланы! Создай свой клан после 5 уровня.</div><a href="/game" class="btn-orange">← На главную</a></div>', True)
 @app.route("/alliance")
 def alliance():
     if "uid" not in session: return redirect("/")
-    return render_page('<div class="wrap" style="padding:15px;text-align:center"><h2>🤝 Альянс</h2><div style="background:#fdf6c8;border-radius:10px;padding:20px">Альянсы скоро появятся!</div><a href="/game" class="btn-orange">← На главную</a></div>', True)
+    return render_page('<div class="wrap" style="padding:15px;text-align:center"><h2>🤝 Альянс</h2><div style="background:#fdf6c8;border-radius:10px;padding:20px">Альянсы скоро появятся! Объединяй кланы.</div><a href="/game" class="btn-orange">← На главную</a></div>', True)
 @app.route("/bank", methods=["GET","POST"])
 def bank():
     if "uid" not in session: return redirect("/")
@@ -692,14 +730,17 @@ def bank():
             conn=get_db(); cur=conn.cursor()
             q="UPDATE players SET rubin=rubin-%s, gold=gold+%s WHERE id=%s" if DATABASE_URL else "UPDATE players SET rubin=rubin-?, gold=gold+? WHERE id=?"
             cur.execute(q,(amount,amount*500,session["uid"])); conn.commit(); cur.close(); conn.close(); return redirect("/bank")
-    return render_page(f'<div class="wrap" style="padding:15px;text-align:center"><h2>🏦 Банк</h2><p>💎 {r} | 🪙 {g}</p><hr><h3>💎 Купить кристаллы</h3><p>100 💎 — 500 ₸</p><p>550 💎 — 2500 ₸</p><p>1200 💎 — 5000 ₸</p><p>3000 💎 — 10000 ₸</p><p>Переведи на Kaspi и напиши админу ник!</p><hr><h3>🔄 Обмен 1 💎 = 500 🪙</h3><form method="post"><input name="amount" type="number" placeholder="Сколько кристаллов"><button name="action" value="exchange" style="padding:10px 20px">Обменять</button></form><br><a href="/game"><button>⬅ Назад</button></a></div>')
+    return render_page(f'<div class="wrap" style="padding:15px;text-align:center"><h2>🏦 Банк</h2><p>💎 {r} | 🪙 {g}</p><hr><h3>💎 Купить кристаллы</h3><p>100 💎 — 500 ₸</p><p>550 💎 — 2500 ₸</p><p>1200 💎 — 5000 ₸</p><p>3000 💎 — 10000 ₸</p><p>Переведи на Kaspi и напиши админу ник!</p><hr><h3>🔄 Обмен 1 💎 = 500 🪙</h3><form method="post"><input name="amount" type="number" placeholder="Сколько кристаллов"><button name="action" value="exchange" style="padding:10px 20px;background:#2e7d32;color:#fff;border:0;border-radius:8px;font-weight:900">Обменять</button></form><br><a href="/game"><button>⬅ Назад</button></a></div>')
 @app.route("/pvp")
 def pvp():
     uid = session.get("uid")
     if not uid: return redirect("/")
     r = get_player(uid)
     if not r: return redirect("/")
-    return render_template("arena.html", open_duels=[], active_count=0, tourney_count=0, clan_count=0, p=r)
+    try:
+        return render_template("arena.html", open_duels=[], active_count=0, tourney_count=0, clan_count=0, p=r)
+    except:
+        return render_page('<div class="wrap" style="padding:15px;text-align:center"><h2>⚔️ PVP Арена</h2><div style="background:#fdf6c8;border-radius:10px;padding:20px">Арена скоро откроется! Пока бей монстров в Промысле.</div><a href="/game" class="btn-orange">← На главную</a></div>')
 
 # --- КВЕСТЫ ---
 from quests.quests import QUESTS_DEFS
@@ -717,7 +758,6 @@ def quests():
     cur_loc = session.get("current_loc", "lager")
     state=get_quest_state(); now=int(time.time()); active=[]; avail=[]; done=[]; quests_data=[]
     for q in QUESTS_DEFS:
-        # Квесты только своей локации
         if q.get("location") and q.get("location") != cur_loc and q.get("location") != "lager": continue
         if q.get("min_level",0) > lvl: continue
         if q.get("max_level",0) and lvl > q.get("max_level"): continue
@@ -742,14 +782,14 @@ def quests():
         elif st=="active": active.append(qq)
         elif st=="done": done.append(qq)
     session["quests_state"]=state; session.modified=True
-    def item(q): return f'<div class="q-item" onclick="openQuest({q["id"]})"><span>{q["icon"]}</span><span>{q["title"]}</span><span style="margin-left:auto;font-size:12px">{q["loc"]}</span></div>'
+    def item(q): return f'<div class="q-item" onclick="openQuest({q["id"]})" style="background:#fff;padding:10px;margin:6px 0;border-radius:8px;display:flex;gap:8px;cursor:pointer"><span>{q["icon"]}</span><span>{q["title"]}</span><span style="margin-left:auto;font-size:12px">{q["loc"]}</span></div>'
     def detail(q):
         left=max(0,q["need"]-q["have"]); btns=""
-        if q["tab"]=="available": btns=f'<form method="post" action="/quest/answer" style="display:flex;gap:16px;justify-content:center;margin-top:14px"><input type="hidden" name="quest_id" value="{q["id"]}"><button name="answer" value="yes" style="width:60px;height:60px;border-radius:50%;background:#2e7d32;color:#fff;font-size:28px">✓</button><button name="answer" value="no" style="width:60px;height:60px;border-radius:50%;background:#c92a2a;color:#fff;font-size:28px">✕</button></form>'
-        elif q["tab"]=="active": btns=f'<div style="text-align:center;margin-top:12px">Вам осталось {left} побед.</div>'
-        else: btns=f'<form method="post" action="/quest/complete/{q["id"]}" style="text-align:center;margin-top:12px"><button style="background:#2e7d32;color:#fff;padding:12px 24px;border-radius:10px">Забрать: {q["reward"]} 🎁</button></form>'
-        return f'<div id="qdet-{q["id"]}" style="display:none"><h3 style="text-align:center">{q["title"]}</h3><p style="text-align:center">{q["desc"]}</p><div style="text-align:center">🎁 {q["reward"]}</div>{btns}<button onclick="closeQuest()" style="display:block;margin:14px auto">← Назад</button></div>'
-    html=f'''<div class="wrap" style="padding:10px"><div style="background:#e8d9a8;border-radius:12px;padding:12px"><h2 style="text-align:center">Задания — {LOCATIONS.get(cur_loc,{{}}).get("name",cur_loc)}</h2><div style="display:flex;gap:4px"><div style="flex:1;text-align:center;padding:10px;background:#fff3cd" onclick="showTab('active',this)">Активные {len(active)}</div><div style="flex:1;text-align:center;padding:10px" onclick="showTab('available',this)">Доступные {len(avail)}</div><div style="flex:1;text-align:center;padding:10px" onclick="showTab('done',this)">Завершённые {len(done)}</div></div><div id="list-active">{''.join([item(q) for q in active]) or "Нет активных"}</div><div id="list-available" style="display:none">{''.join([item(q) for q in avail]) or "Нет доступных"}</div><div id="list-done" style="display:none">{''.join([item(q) for q in done]) or "Нет завершённых"}</div><div id="details">{''.join([detail(q) for q in quests_data])}</div><a href="/game" class="btn-orange">Закрыть</a></div></div><script>function showTab(n,el){{['active','available','done'].forEach(k=>{{document.getElementById('list-'+k).style.display=(k==n?'block':'none');}});document.querySelectorAll('.q-detail').forEach(d=>d.style.display='none');}}function openQuest(id){{['active','available','done'].forEach(k=>document.getElementById('list-'+k).style.display='none');document.querySelectorAll('[id^="qdet-"]').forEach(d=>d.style.display='none');document.getElementById('qdet-'+id).style.display='block';}}function closeQuest(){{document.querySelectorAll('[id^="qdet-"]').forEach(d=>d.style.display='none');document.getElementById('list-active').style.display='block';}}</script>'''
+        if q["tab"]=="available": btns=f'<form method="post" action="/quest/answer" style="display:flex;gap:16px;justify-content:center;margin-top:14px"><input type="hidden" name="quest_id" value="{q["id"]}"><button name="answer" value="yes" style="width:60px;height:60px;border-radius:50%;background:#2e7d32;color:#fff;font-size:28px;border:0">✓</button><button name="answer" value="no" style="width:60px;height:60px;border-radius:50%;background:#c92a2a;color:#fff;font-size:28px;border:0">✕</button></form>'
+        elif q["tab"]=="active": btns=f'<div style="text-align:center;margin-top:12px">Вам осталось {left} побед. Прогресс: {q["have"]}/{q["need"]}</div>'
+        else: btns=f'<form method="post" action="/quest/complete/{q["id"]}" style="text-align:center;margin-top:12px"><button style="background:#2e7d32;color:#fff;padding:12px 24px;border-radius:10px;border:0;font-weight:900">Забрать: {q["reward"]} 🎁</button></form>'
+        return f'<div id="qdet-{q["id"]}" style="display:none"><h3 style="text-align:center">{q["title"]}</h3><p style="text-align:center">{q["desc"]}</p><div style="text-align:center">🎁 {q["reward"]}</div><div style="text-align:center">Прогресс: {q["have"]}/{q["need"]}</div>{btns}<button onclick="closeQuest()" style="display:block;margin:14px auto;padding:8px 20px">← Назад</button></div>'
+    html=f'''<div class="wrap" style="padding:10px"><div style="background:#e8d9a8;border-radius:12px;padding:12px"><h2 style="text-align:center">Задания — {LOCATIONS.get(cur_loc,{{}}).get("name",cur_loc)}</h2><div style="display:flex;gap:4px"><div style="flex:1;text-align:center;padding:10px;background:#fff3cd;cursor:pointer" onclick="showTab('active',this)">Активные {len(active)}</div><div style="flex:1;text-align:center;padding:10px;cursor:pointer" onclick="showTab('available',this)">Доступные {len(avail)}</div><div style="flex:1;text-align:center;padding:10px;cursor:pointer" onclick="showTab('done',this)">Завершённые {len(done)}</div></div><div id="list-active">{''.join([item(q) for q in active]) or "Нет активных"}</div><div id="list-available" style="display:none">{''.join([item(q) for q in avail]) or "Нет доступных"}</div><div id="list-done" style="display:none">{''.join([item(q) for q in done]) or "Нет завершённых"}</div><div id="details">{''.join([detail(q) for q in quests_data])}</div><a href="/game" class="btn-orange">Закрыть</a></div></div><script>function showTab(n,el){{['active','available','done'].forEach(k=>{{document.getElementById('list-'+k).style.display=(k==n?'block':'none');}});document.querySelectorAll('[id^="qdet-"]').forEach(d=>d.style.display='none');}}function openQuest(id){{['active','available','done'].forEach(k=>document.getElementById('list-'+k).style.display='none');document.querySelectorAll('[id^="qdet-"]').forEach(d=>d.style.display='none');document.getElementById('qdet-'+id).style.display='block';}}function closeQuest(){{document.querySelectorAll('[id^="qdet-"]').forEach(d=>d.style.display='none');document.getElementById('list-active').style.display='block';}}</script>'''
     return render_page(html, True)
 @app.route("/quest/answer", methods=["POST"])
 def quest_answer():
@@ -774,7 +814,7 @@ def quest_complete(quest_id):
     else: cur.execute("UPDATE players SET gold=gold+?, silver=silver+?, rubin=rubin+?, exp=exp+? WHERE id=?",(q.get("gold",0),q.get("silver",0),q.get("rubin",0),q.get("exp",0),session["uid"]))
     conn.commit(); cur.close(); conn.close(); state=get_quest_state(); state[str(quest_id)]="claimed"; state[str(quest_id)+"_at"]=int(time.time()); session["quests_state"]=state; session.modified=True; return redirect("/quests")
 
-# --- АДМИНКА В app.py ---
+# --- АДМИНКА ---
 @app.route("/admin", methods=["GET","POST"])
 def admin():
     if "uid" not in session: return redirect("/")
@@ -839,7 +879,8 @@ def admin():
     for key,m in monsters.items():
         loc_sel="".join([f'<option value="{k}"{" selected" if m.get("location") == k else ""}>{v["name"]}</option>' for k,v in LOCATIONS.items()])
         monsters_html+=f"""<form method="post" style="background:#fff3cd;border:2px solid #c9a45c;border-radius:10px;padding:12px;margin:10px 0"><b>👹 {m['name']} ({key})</b><br><input type="hidden" name="action" value="edit_monster"><input type="hidden" name="mkey" value="{key}">ХП: <input name="m_hp" type="number" value="{m.get('hp',100)}">Урон: <input name="m_damage" type="number" value="{m.get('damage',10)}">Точность: <input name="m_accuracy" type="number" value="{m.get('accuracy',100)}">Броня: <input name="m_armor" type="number" value="{m.get('armor',0)}">Уворот: <input name="m_evasion" type="number" value="{m.get('evasion',10)}">Оглушение: <input name="m_stun" type="number" value="{m.get('stun',5)}">Золото: <input name="m_gold" type="number" value="{m.get('gold',0)}">Серебро: <input name="m_silver" type="number" value="{m.get('silver',0)}">Рубины: <input name="m_rubin" type="number" value="{m.get('rubin',0)}">Опыт: <input name="m_exp" type="number" value="{m.get('exp',50)}"><button class="btn-orange">💾 Сохранить монстра</button></form><form method="post" style="background:#e8f5ff;padding:10px;margin:-5px 0 10px"><input type="hidden" name="action" value="move_monster"><input type="hidden" name="mkey" value="{key}">Переместить: <select name="new_location">{loc_sel}</select><button class="btn-orange">📍 Переместить</button></form><form method="post" onsubmit="return confirm('Удалить?')"><input type="hidden" name="action" value="delete_monster"><input type="hidden" name="mkey" value="{key}"><button style="width:100%;padding:8px;background:#c92a2a;color:#fff;border:0;border-radius:8px">🗑️ Удалить</button></form>"""
-    html=f'''<div class="wrap" style="padding:15px"><h2 style="text-align:center">👑 АДМИН ПАНЕЛЬ</h2><p style="text-align:center;color:green">{msg}</p><a href="/admin/items" style="display:block;background:#111;color:#ffd700;text-align:center;padding:14px;text-decoration:none;font-weight:900;border-radius:10px;border:2px solid #ffd700;margin-bottom:12px">🛒 АДМИН: ВЕЩИ / ВЫДАЧА →</a>
+    html=f'''<div class="wrap" style="padding:15px"><h2 style="text-align:center">👑 АДМИН ПАНЕЛЬ</h2><p style="text-align:center;color:green">{msg}</p>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><a href="/admin" style="flex:1;background:#111;color:#ffd700;text-align:center;padding:12px;text-decoration:none;font-weight:900;border-radius:8px;border:2px solid #ffd700">👑 Админка</a><a href="/admin/items" style="flex:1;background:#111;color:#ffd700;text-align:center;padding:12px;text-decoration:none;font-weight:900;border-radius:8px;border:2px solid #ffd700">🛒 Вещи</a><a href="/admin/players" style="flex:1;background:#111;color:#fff;text-align:center;padding:12px;text-decoration:none;font-weight:900;border-radius:8px;border:2px solid #fff">👥 Игроки</a><a href="/admin/monsters" style="flex:1;background:#111;color:#ff9c9c;text-align:center;padding:12px;text-decoration:none;font-weight:900;border-radius:8px;border:2px solid #ff9c9c">👹 Монстры</a></div>
     <h3>🎁 Выдача + Премиум + Уровни</h3><form method="post" style="background:#e8ffd6;border:2px solid green;border-radius:10px;padding:12px"><input type="hidden" name="action" value="give">Логин: <input name="target_login" placeholder="warrior123" required>+ Золото: <input name="add_gold" type="number" value="0">+ Серебро: <input name="add_silver" type="number" value="0">+ Рубины: <input name="add_rubin" type="number" value="0">+ Опыт: <input name="add_exp" type="number" value="0"><b>👑 Премиум:</b> <select name="premium_days"><option value="0">Не выдавать</option><option value="7">7 дней</option><option value="30">30 дней</option><option value="9999">Навсегда</option></select><b>⭐ Уровни:</b> + Добавить: <input name="add_level" type="number" value="0">Поставить точный (1-21): <input name="set_level" type="number" value="0" min="0" max="21"><button class="btn-orange">🎁 ВЫДАТЬ</button></form>
     <h3>👹 Добавить монстра</h3><form method="post" style="background:#fff3cd;border-radius:10px;padding:12px"><input type="hidden" name="action" value="add_monster">Ключ: <input name="m_key" placeholder="volk" required>Имя: <input name="m_name" placeholder="Волк" required>Картинка: <input name="m_img" value="ancient_warrior.png">ХП: <input name="m_hp" type="number" value="100">Урон: <input name="m_damage" type="number" value="10">Точность: <input name="m_accuracy" type="number" value="100">Броня: <input name="m_armor" type="number" value="0">Уворот: <input name="m_evasion" type="number" value="10">Оглушение: <input name="m_stun" type="number" value="5">Золото: <input name="m_gold" type="number" value="2">Серебро: <input name="m_silver" type="number" value="10">Рубины: <input name="m_rubin" type="number" value="0">Опыт: <input name="m_exp" type="number" value="50">Локация: <select name="m_location">{loc_options}</select><button class="btn-orange">➕ СОЗДАТЬ</button></form>
     <h3>👹 Монстры</h3>{monsters_html}<h3>👥 Игроки</h3>{players_html}<a href="/game" class="btn-orange">← На главную</a></div>'''
@@ -858,7 +899,9 @@ def calc_battle_turn(attacker, defender, hit_zone):
     return {"result": "block" if blocked else "hit", "dmg": dmg, "stunned": stunned, "super": is_super, "text": f"Суперудар! {dmg}" if is_super else f"Урон {dmg}"}
 
 @app.route("/battle")
-def battle_page(): return render_template("battle.html")
+def battle_page():
+    try: return render_template("battle.html")
+    except: return redirect("/promysel")
 @app.route("/api/battle_hit", methods=["POST"])
 def battle_hit():
     d = request.get_json() or {}
